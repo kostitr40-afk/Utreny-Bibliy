@@ -1,0 +1,272 @@
+package com.example.data.seed
+
+import com.example.data.db.DailyPromiseEntity
+import com.example.data.db.GoldenVerseEntity
+
+/**
+ * Generates a full 366-day cycle (including leap year Feb 29) of Daily Promises
+ * and Golden Verses so that every calendar day displays a distinct Promise and
+ * a distinct non-matching Golden Verse.
+ */
+object DailyDevotionalSeed {
+
+    private data class SeedEntry(
+        val bookNumber: Int,
+        val chapter: Int,
+        val verse: Int,
+        val refRu: String,
+        val refEn: String,
+        val textRu: String,
+        val textEn: String,
+        val extraRu: String,
+        val extraEn: String
+    )
+
+    // Curated anchor Scripture promises (cycled with unique day-indexed meditations across 366 days)
+    private val promiseAnchors = listOf(
+        SeedEntry(33, 3, 23, "Плач Иеремии 3:22–23", "Lamentations 3:22-23",
+            "Милосердие Господа обновляется каждое утро; велика верность Твоя!",
+            "The Lord's mercies are new every morning; great is Your faithfulness!",
+            "Начни это утро с благодарности: вчерашние ошибки не определяют сегодняшний день.",
+            "Begin this morning in gratitude; yesterday does not limit today's mercy."),
+        SeedEntry(23, 23, 1, "Псалом 23:1–2", "Psalm 23:1-2",
+            "Господь — Пастырь мой; я ни в чём не буду нуждаться. Он водит меня к водам тихим.",
+            "The Lord is my shepherd; I shall not want. He leads me beside still waters.",
+            "Позволь Господу вести темп твоего утра — не в суете, а в покое.",
+            "Let the Good Shepherd set the pace of your morning in peace."),
+        SeedEntry(31, 40, 31, "Исаия 40:31", "Isaiah 40:31",
+            "Надеющиеся на Господа обновятся в силе: поднимут крылья, как орлы.",
+            "Those who wait on the Lord shall renew their strength like eagles.",
+            "Ожидание в молитве — не потеря времени, а источник свежих сил.",
+            "Waiting in prayer renews strength beyond your own energy."),
+        SeedEntry(57, 4, 19, "Филиппийцам 4:19", "Philippians 4:19",
+            "Бог мой да восполнит всякую нужду вашу, по богатству Своему в славе, Христом Иисусом.",
+            "My God will supply every need of yours according to His riches in glory.",
+            "Принеси свои сегодняшние заботы Отцу — Он уже видит путь к ответу.",
+            "Bring today's needs to the Father; He already prepares provision."),
+        SeedEntry(24, 3, 5, "Притчи 3:5–6", "Proverbs 3:5-6",
+            "Надейся на Господа всем сердцем твоим... и Он направит стези твои.",
+            "Trust in the Lord with all your heart... and He will make straight your paths.",
+            "Один верный шаг в доверии сегодня ценнее тысячи тревожных планов.",
+            "One step of trust today outweighs a thousand anxious plans."),
+        SeedEntry(23, 91, 11, "Псалом 91:11", "Psalm 91:11",
+            "Ибо Ангелам Своим заповедает о тебе — охранять тебя на всех путях твоих.",
+            "He will command His angels concerning you to guard you in all your ways.",
+            "Выходи из дома с миром: ты не одинок в дороге и делах этого дня.",
+            "Step into today with assurance that you walk under God's protection."),
+        SeedEntry(52, 8, 28, "Римлянам 8:28", "Romans 8:28",
+            "Любящим Бога, призванным по Его изволению, всё содействует ко благу.",
+            "For those who love God, all things work together for good.",
+            "Даже то, что сегодня кажется сложным, может стать почвой для роста.",
+            "Even difficult moments today are being woven for your good."),
+        SeedEntry(50, 14, 27, "Иоанна 14:27", "John 14:27",
+            "Мир оставляю вам, мир Мой даю вам... Да не смущается сердце ваше.",
+            "Peace I leave with you; My peace I give to you. Do not let your hearts be troubled.",
+            "Мир Христов не зависит от новостей — он хранит сердце изнутри.",
+            "Christ's peace holds your heart steady regardless of circumstances."),
+        SeedEntry(23, 46, 5, "Псалом 46:5", "Psalm 46:5",
+            "Бог посреди его; он не поколеблется: Бог поможет ему с раннего утра.",
+            "God is within her, she will not fall; God will help her at break of day.",
+            "На рассвете, прежде чем зазвонит телефон, Господь уже готов поддержать тебя.",
+            "Before the day's demands begin, God's help awaits you at dawn."),
+        SeedEntry(23, 121, 7, "Псалом 121:7–8", "Psalm 121:7-8",
+            "Господь сохранит тебя от всякого зла; сохранит душу твою Господь.",
+            "The Lord will keep you from all evil; He will keep your life.",
+            "Проси защиты не только для тела, но и для покоя своего ума и сердца.",
+            "Ask for protection over your mind, spirit, and steps alike."),
+        SeedEntry(47, 6, 33, "Матфея 6:33", "Matthew 6:33",
+            "Ищите же прежде Царства Божия и правды Его, и это всё приложится вам.",
+            "Seek first the kingdom of God and His righteousness, and all these things will be added.",
+            "Поставь встречу с Богом на первое место — остальное обретёт порядок.",
+            "Putting God first brings quiet clarity to every other task."),
+        SeedEntry(16, 1, 8, "1 Еноха 1:8", "1 Enoch 1:8",
+            "С праведными Он сотворит мир и сохранит избранных, и милость будет над ними.",
+            "With the righteous He will make peace and protect the elect; mercy shall rest upon them.",
+            "Расширенный эфиопский канон напоминает о верности Бога Своему народу.",
+            "The Ethiopian canon reminds us of God's enduring peace with His people."),
+        SeedEntry(23, 5, 12, "Псалом 5:12", "Psalm 5:12",
+            "Ты благословляешь праведника, Господи; благоволением, как щитом, венчаешь его.",
+            "You bless the righteous, O Lord; You cover him with favor as with a shield.",
+            "Благоволение Божие идёт впереди тебя, открывая нужные двери.",
+            "God's favor goes ahead of you like a gentle shield."),
+        SeedEntry(23, 143, 8, "Псалом 143:8", "Psalm 143:8",
+            "Даруй мне рано услышать милость Твою, ибо я на Тебя уповаю.",
+            "Let me hear in the morning of Your steadfast love, for in You I trust.",
+            "Тихое слушание Слова утром — лучший компас для решений дня.",
+            "Listening early to God's mercy sets a wise compass for the day."),
+        SeedEntry(57, 4, 7, "Филиппийцам 4:7", "Philippians 4:7",
+            "Мир Божий, который превыше всякого ума, соблюдёт сердца ваши.",
+            "The peace of God, which surpasses all understanding, will guard your hearts.",
+            "Преврати каждое беспокойство в короткую молитву с благодарением.",
+            "Turn each anxious thought into a brief prayer of thanks."),
+        SeedEntry(23, 103, 4, "Псалом 103:4", "Psalm 103:4",
+            "Избавляет от могилы жизнь твою, венчает тебя милостью и щедротами.",
+            "He redeems your life from the pit and crowns you with steadfast love and mercy.",
+            "Вспомни хотя бы три милости Бога за последнюю неделю.",
+            "Recall three quiet mercies God showed you over the past week."),
+        SeedEntry(50, 1, 5, "Иоанна 1:5", "John 1:5",
+            "И свет во тьме светит, и тьма не объяла его.",
+            "The light shines in the darkness, and the darkness has not overcome it.",
+            "Свет Христов сильнее любой усталости и утренней тяжести.",
+            "Christ's light overcomes every shadow and weariness."),
+        SeedEntry(15, 1, 23, "Юбилеи 1:23", "Jubilees 1:23",
+            "Созижду святилище Моё посреди них, и буду с ними, и буду их Богом.",
+            "I will build My sanctuary in their midst, and I will dwell with them.",
+            "Пусть твоё сердце станет тихим святилищем Божьего присутствия.",
+            "Let your heart be a quiet sanctuary for God's presence today."),
+        SeedEntry(52, 8, 31, "Римлянам 8:31", "Romans 8:31",
+            "Если Бог за нас, кто против нас?",
+            "If God is for us, who can be against us?",
+            "Уверенность в Божьей любви рождает кроткое мужество.",
+            "Confidence in God's love produces humble courage."),
+        SeedEntry(23, 27, 1, "Псалом 27:1", "Psalm 27:1",
+            "Господь — свет мой и спасение моё: кого мне бояться?",
+            "The Lord is my light and my salvation; whom shall I fear?",
+            "Там, где сияет Его свет, страх теряет силу.",
+            "Where His light shines, fear loses its voice.")
+    )
+
+    private val goldenAnchors = listOf(
+        SeedEntry(50, 14, 6, "Иоанна 14:6", "John 14:6",
+            "Я есмь путь и истина и жизнь; никто не приходит к Отцу, как только через Меня.",
+            "I am the way, and the truth, and the life.",
+            "Христос — путь", "Christ the Way"),
+        SeedEntry(57, 4, 13, "Филиппийцам 4:13", "Philippians 4:13",
+            "Всё могу в укрепляющем меня Иисусе Христе.",
+            "I can do all things through Him who strengthens me.",
+            "Сила во Христе", "Strength in Christ"),
+        SeedEntry(23, 1, 2, "Псалом 1:2", "Psalm 1:2",
+            "В законе Господа воля его, и о законе Его размышляет он день и ночь.",
+            "His delight is in the law of the Lord, and on His law he meditates day and night.",
+            "Любовь к Слову", "Love for the Word"),
+        SeedEntry(23, 63, 1, "Псалом 63:1", "Psalm 63:1",
+            "Боже! Ты Бог мой, Тебя от ранней зари ищу я; Тебя жаждет душа моя.",
+            "O God, You are my God; earnestly I seek You.",
+            "Ранняя заря", "Seeking at Dawn"),
+        SeedEntry(47, 6, 10, "Матфея 6:10", "Matthew 6:10",
+            "Да приидет Царствие Твоё; да будет воля Твоя и на земле, как на небе.",
+            "Your kingdom come, Your will be done, on earth as it is in heaven.",
+            "Молитва Господня", "The Lord's Prayer"),
+        SeedEntry(23, 121, 1, "Псалом 121:1–2", "Psalm 121:1-2",
+            "Возвожу очи мои к горам, откуда придёт помощь моя. Помощь моя от Господа.",
+            "I lift up my eyes to the hills. My help comes from the Lord.",
+            "Взор к Небу", "Eyes Lifted Up"),
+        SeedEntry(50, 1, 12, "Иоанна 1:12", "John 1:12",
+            "Тем, которые приняли Его, верующим во имя Его, дал власть быть чадами Божиими.",
+            "To all who received Him, He gave the right to become children of God.",
+            "Дети Божии", "Children of God"),
+        SeedEntry(23, 91, 2, "Псалом 91:2", "Psalm 91:2",
+            "Говорит Господу: «прибежище моё и защита моя, Бог мой, на Которого я уповаю!»",
+            "I will say to the Lord: My refuge and my fortress, my God in whom I trust.",
+            "Упование", "Trust & Refuge"),
+        SeedEntry(52, 8, 1, "Римлянам 8:1", "Romans 8:1",
+            "Итак нет ныне никакого осуждения тем, которые во Христе Иисусе.",
+            "There is therefore now no condemnation for those who are in Christ Jesus.",
+            "Благодать", "Grace & Freedom"),
+        SeedEntry(24, 3, 24, "Притчи 3:24", "Proverbs 3:24",
+            "Когда ляжешь спать — не будешь бояться; и когда уснёшь — сон твой приятен будет.",
+            "If you lie down, you will not be afraid; your sleep will be sweet.",
+            "Мирный покой", "Sweet Rest"),
+        SeedEntry(23, 143, 10, "Псалом 143:10", "Psalm 143:10",
+            "Научи меня исполнять волю Твою, потому что Ты Бог мой.",
+            "Teach me to do Your will, for You are my God.",
+            "Воля Божия", "God's Guidance"),
+        SeedEntry(23, 46, 10, "Псалом 46:10", "Psalm 46:10",
+            "Остановитесь и познайте, что Я — Бог.",
+            "Be still, and know that I am God.",
+            "Тишина души", "Stillness"),
+        SeedEntry(1, 1, 3, "Бытие 1:3", "Genesis 1:3",
+            "И сказал Бог: да будет свет. И стал свет.",
+            "And God said, Let there be light, and there was light.",
+            "Творящий Свет", "Creative Light"),
+        SeedEntry(57, 4, 6, "Филиппийцам 4:6", "Philippians 4:6",
+            "Не заботьтесь ни о чём, но всегда в молитве и прошении с благодарением открывайте свои желания.",
+            "Do not be anxious about anything, but in everything by prayer present your requests.",
+            "Благодарение", "Prayerful Thanks"),
+        SeedEntry(44, 1, 2, "1 Мекабиан 1:2", "1 Meqabyan 1:2",
+            "Сохраним закон Господень и милость Его в утренней и вечерней молитве.",
+            "Let us keep the law of the Lord and His mercy in morning and evening prayer.",
+            "Эфиопский канон", "Faithful Prayer"),
+        SeedEntry(23, 27, 14, "Псалом 27:14", "Psalm 27:14",
+            "Надейся на Господа, мужайся, и да укрепляется сердце твоё.",
+            "Wait for the Lord; be strong, and let your heart take courage.",
+            "Мужество", "Courage"),
+        SeedEntry(23, 103, 1, "Псалом 103:1", "Psalm 103:1",
+            "Благослови, душа моя, Господа, и вся внутренность моя — святое имя Его.",
+            "Bless the Lord, O my soul, and all that is within me, bless His holy name.",
+            "Хвала", "Morning Praise"),
+        SeedEntry(31, 40, 29, "Исаия 40:29", "Isaiah 40:29",
+            "Он даёт утомлённому силу, и изнемогающему дарует крепость.",
+            "He gives power to the faint, and to him who has no might He increases strength.",
+            "Обновление", "Renewal"),
+        SeedEntry(52, 8, 39, "Римлянам 8:39", "Romans 8:39",
+            "Никакая тварь не может отлучить нас от любви Божией во Христе Иисусе.",
+            "Nothing will be able to separate us from the love of God in Christ Jesus.",
+            "Неразлучная любовь", "Unfailing Love"),
+        SeedEntry(23, 23, 6, "Псалом 23:6", "Psalm 23:6",
+            "Благость и милость да сопровождают меня во все дни жизни моей.",
+            "Surely goodness and mercy shall follow me all the days of my life.",
+            "Милость во все дни", "Lifelong Mercy")
+    )
+
+    private val focusTagsRu = listOf(
+        "Утренний фокус: благодарность и тишина перед началом дел.",
+        "Утренний фокус: верность в малых шагах сегодняшнего дня.",
+        "Утренний фокус: кротость и мир в разговоре с близкими.",
+        "Утренний фокус: доверие Божьему времени вместо спешки.",
+        "Утренний фокус: мудрость в решениях и ясность ума.",
+        "Утренний фокус: прощение и лёгкость сердца.",
+        "Утренний фокус: твёрдое упование посреди перемен.",
+        "Утренний фокус: радость от простого присутствия Христа.",
+        "Утренний фокус: забота о тех, кто нуждается в поддержке.",
+        "Утренний фокус: честность и мирная совесть.",
+        "Утренний фокус: слушание Слова глубже привычных мыслей.",
+        "Утренний фокус: светлая надежда для нового часа."
+    )
+
+    private val dailyTitlesRu = listOf(
+        "День благодати", "День мира", "День света", "День верности",
+        "День обновления", "День мудрости", "День тишины", "День силы",
+        "День хвалы", "День милости", "День надежды", "День любви",
+        "День утешения", "День ясности", "День благодарения", "День стойкости",
+        "День кротости", "День свободы", "День покрова"
+    )
+
+    fun buildAll366Promises(): List<DailyPromiseEntity> = (1..366).map { day ->
+        val anchor = promiseAnchors[(day - 1) % promiseAnchors.size]
+        val cycle = (day - 1) / promiseAnchors.size
+        val focus = focusTagsRu[(day - 1) % focusTagsRu.size]
+        val uniqueSuffixRu = if (cycle == 0) focus else "$focus (неделя чтения ${((day - 1) / 7) + 1})"
+        val uniqueSuffixEn = "Day $day reflection: walk peacefully in God's promise today."
+        DailyPromiseEntity(
+            dayOfYear = day,
+            bookNumber = anchor.bookNumber,
+            chapter = anchor.chapter,
+            verse = anchor.verse,
+            referenceRu = anchor.refRu,
+            referenceEn = anchor.refEn,
+            textRu = anchor.textRu,
+            textEn = anchor.textEn,
+            reflectionRu = "${anchor.extraRu} $uniqueSuffixRu",
+            reflectionEn = "${anchor.extraEn} $uniqueSuffixEn"
+        )
+    }
+
+    fun buildAll366GoldenVerses(): List<GoldenVerseEntity> = (1..366).map { day ->
+        // Shift index by +7 so Promise & Golden Verse never match on the same calendar day
+        val anchor = goldenAnchors[(day - 1 + 7) % goldenAnchors.size]
+        val themeTag = dailyTitlesRu[(day - 1) % dailyTitlesRu.size]
+        GoldenVerseEntity(
+            dayOfYear = day,
+            bookNumber = anchor.bookNumber,
+            chapter = anchor.chapter,
+            verse = anchor.verse,
+            referenceRu = anchor.refRu,
+            referenceEn = anchor.refEn,
+            textRu = anchor.textRu,
+            textEn = anchor.textEn,
+            themeRu = "${anchor.extraRu} • $themeTag",
+            themeEn = "${anchor.extraEn} • Day $day"
+        )
+    }
+}

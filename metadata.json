@@ -1,0 +1,6 @@
+{
+  "name": "Библия утром",
+  "description": "Утренняя молитва, офлайн-Библия эфиопского канона (81 книга), музыка прославления и расписание",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

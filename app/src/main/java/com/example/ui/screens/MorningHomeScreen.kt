@@ -491,7 +491,7 @@ fun MorningHomeScreen(
                         Spacer(Modifier.height(10.dp))
                         val isSpeakingPromise = ttsState.isSpeaking && ttsState.activeLabel == "Обетование дня"
                         DevotionalVerseCard(
-                            title = "${s.promiseSection} • №$dayOfYear",
+                            title = "№$dayOfYear",
                             badgeColor = MaterialTheme.colorScheme.primary,
                             icon = Icons.Default.AutoAwesome,
                             reference = dailyPromise?.referenceRu ?: "Загрузка...",
@@ -534,7 +534,7 @@ fun MorningHomeScreen(
                         Spacer(Modifier.height(10.dp))
                         val isSpeakingGolden = ttsState.isSpeaking && ttsState.activeLabel == "Золотой стих"
                         DevotionalVerseCard(
-                            title = s.goldenSection,
+                            title = "${s.heroDayPrefix} $dayOfYear",
                             badgeColor = tokens.sacredGold,
                             icon = Icons.Default.Star,
                             reference = goldenVerse?.referenceRu ?: "Загрузка...",
@@ -586,23 +586,32 @@ fun MorningHomeScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Spacer(Modifier.height(12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Spacer(Modifier.height(14.dp))
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Button(
                                     onClick = onResumeLastClosed,
-                                    modifier = Modifier.weight(1f).testTag("home_open_bible_btn")
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(52.dp)
+                                        .testTag("home_open_bible_btn")
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(s.openBible)
+                                    Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(s.openBible, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                 }
                                 OutlinedButton(
                                     onClick = onTestMorningWakeup,
-                                    modifier = Modifier.testTag("test_morning_launch_button")
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("test_morning_launch_button")
                                 ) {
                                     Icon(Icons.Default.PlayCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(s.testMorning)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(s.testMorning, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -673,19 +682,25 @@ private fun DevotionalVerseCard(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(end = 8.dp)
+            ) {
                 Icon(icon, contentDescription = null, tint = badgeColor, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     color = badgeColor,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+            Spacer(Modifier.weight(1f))
             SacredPillBadge(text = reference, accentColor = badgeColor)
         }
         Spacer(Modifier.height(10.dp))

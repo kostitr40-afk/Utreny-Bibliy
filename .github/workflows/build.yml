@@ -62,6 +62,13 @@ jobs:
       - name: Prepare direct MorningBible.apk
         run: cp app/build/outputs/apk/debug/app-debug.apk MorningBible.apk
 
+      - name: Prepare iPhone Web App ZIP (with full RU/UK offline Bibles)
+        run: |
+          mkdir -p web/data
+          gunzip -c app/src/main/assets/bible_ru_full.tsv.gz > web/data/bible_ru_full.tsv
+          gunzip -c app/src/main/assets/bible_uk_full.tsv.gz > web/data/bible_uk_full.tsv
+          (cd web && zip -r ../MorningBible-iPhone-Web.zip .)
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -69,17 +76,26 @@ jobs:
           path: MorningBible.apk
           retention-days: 90
 
-      - name: Publish direct download Release (no ZIP needed)
+      - name: Upload iPhone Web artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MorningBible-iPhone-Web
+          path: MorningBible-iPhone-Web.zip
+          retention-days: 90
+
+      - name: Publish direct download Release (Android APK + iPhone Web ZIP)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: "Библия утром v1.2 — Скачать APK"
+          name: "Библия утром v1.2.1 — Скачать (Android + iPhone)"
           body: |
-            Нажмите на файл **MorningBible.apk** ниже, чтобы скачать и установить приложение прямо на телефон.
-            - Версия **1.2** (код `4`): удобная шапка Библии (полностью видно название книги + 4 подписанные кнопки), мгновенный старт музыки, ускоренное радио с кнопкой «Попробовать снова», упрощённый экран музыки для новичков и полный украинский перевод меню.
+            - **Android**: нажмите на **MorningBible.apk**, чтобы установить на телефон (Android 7.0+).
+            - **iPhone (веб-версия)**: скачайте **MorningBible-iPhone-Web.zip** или включите **Settings → Pages → GitHub Actions**, чтобы открывать прямо в Safari и добавить иконку «На экран «Домой»».
+            - Версия **1.2.1** (код `5`): аккуратно выровнены карточка «Обетование дня» (без пустого места у номера) и кнопки «Открыть Библию» / «Тест утра» внизу экрана «Утро», а также удобная шапка Библии, быстрый старт музыки и радио.
             - Внутри уже есть **полные** офлайн-Библии: русская (78 книг, 37 098 стихов) и українська (66 книг, 31 050 стихов).
-            - Совместимо с простыми и старыми телефонами (Android 7.0 и выше, 32-бит и 64-бит).
             - Работает полностью бесплатно и офлайн.
-          files: MorningBible.apk
+          files: |
+            MorningBible.apk
+            MorningBible-iPhone-Web.zip
           prerelease: false
           make_latest: true

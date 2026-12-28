@@ -312,6 +312,7 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                                 onSearchWorship = viewModel::searchAndOptionallyPlayWorship,
                                 onPlayTrackItem = viewModel::playTrackItem,
                                 onPlayConfigured = viewModel::playCurrentConfiguredWorship,
+                                onRetryStream = viewModel::retryLastWorshipStream,
                                 onTogglePlayPause = viewModel::togglePlayPause,
                                 onStop = viewModel::stopMusic,
                                 onPlayNext = viewModel::playNextTrack,

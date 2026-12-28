@@ -28,6 +28,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Bookmarks
@@ -232,34 +234,45 @@ fun BibleReaderScreen(
     val readerGlowFactor = (1f - preferences.readingNeonDimmer * 0.85f).coerceIn(0.1f, 1f)
 
     Column(modifier = modifier.fillMaxSize()) {
-        // === Compact Reading Top Bar ===
+        // === Clean 2-Row Reading Top Bar (readable book title + labeled buttons) ===
         Surface(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 1.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                // Row 1: Full-width spacious book & chapter picker
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("bible_book_picker_button")
+                        .clickable {
+                            bookPickerSelectedBook = null
+                            showBookSheet = true
+                        },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(
+                        alpha = 0.25f + 0.5f * readerGlowFactor
+                    )
                 ) {
-                    Surface(
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("bible_book_picker_button")
-                            .clickable {
-                                bookPickerSelectedBook = null
-                                showBookSheet = true
-                            },
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(
-                            alpha = 0.25f + 0.5f * readerGlowFactor
-                        )
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                            contentDescription = null,
+                            tint = tokens.sacredGold,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "$bookTitle • ${s.chaptersUnit} ${readerTarget.chapter}",
-                                style = MaterialTheme.typography.titleMedium,
+                                text = "$bookTitle • ${s.chapterWord} ${readerTarget.chapter}",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -271,29 +284,30 @@ fun BibleReaderScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .padding(start = 6.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                bookPickerSelectedBook = currentBook ?: books.firstOrNull { it.bookNumber == readerTarget.bookNumber }
-                                showBookSheet = true
-                            }
-                            .testTag("bible_chapter_picker_button"),
-                        shape = RoundedCornerShape(12.dp),
-                        color = tokens.sacredGold.copy(alpha = 0.16f)
-                    ) {
-                        Text(
-                            text = "${s.chaptersUnit} ${readerTarget.chapter}",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = tokens.sacredGold,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = s.selectBookOrChapter,
+                            tint = tokens.sacredGold,
+                            modifier = Modifier.size(26.dp)
                         )
                     }
-                    IconButton(
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                // Row 2: 4 clear, beginner-friendly labeled action buttons (>= 48.dp touch target)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ReaderTopActionButton(
+                        icon = if (ttsState.isSpeaking) Icons.Default.Stop else Icons.Default.VolumeUp,
+                        label = if (ttsState.isSpeaking) s.actionStop else s.actionListen,
+                        active = ttsState.isSpeaking,
+                        activeColor = tokens.sacredGold,
+                        testTag = "bible_tts_toggle_button",
+                        modifier = Modifier.weight(1f),
                         onClick = {
                             if (ttsState.isSpeaking) {
                                 onStopTts()
@@ -301,63 +315,37 @@ fun BibleReaderScreen(
                                 val startV = displayedVerses.getOrNull(firstVisibleIdx)?.verse ?: 1
                                 onReadChapterTts(startV)
                             }
-                        },
-                        modifier = Modifier.testTag("bible_tts_toggle_button")
-                    ) {
-                        Icon(
-                            imageVector = if (ttsState.isSpeaking) Icons.Default.Stop else Icons.Default.VolumeUp,
-                            contentDescription = if (ttsState.isSpeaking) "Остановить озвучку" else "Озвучить главу поверх музыки",
-                            tint = if (ttsState.isSpeaking) tokens.sacredGold else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    IconButton(
-                        onClick = { showSearchSheet = true },
-                        modifier = Modifier.testTag("bible_search_button")
-                    ) {
-                        Icon(Icons.Default.Search, contentDescription = "Поиск по Библии")
-                    }
-                    IconButton(
-                        onClick = { showSavedSheet = true },
-                        modifier = Modifier.testTag("bible_bookmarks_button")
-                    ) {
-                        Icon(Icons.Default.Bookmarks, contentDescription = "Закладки и история")
-                    }
-                    IconButton(
-                        onClick = { showReaderSettingsSheet = true },
-                        modifier = Modifier.testTag("bible_settings_button")
-                    ) {
-                        Icon(Icons.Default.Tune, contentDescription = "Настройки чтения")
-                    }
+                        }
+                    )
+                    ReaderTopActionButton(
+                        icon = Icons.Default.Search,
+                        label = s.actionSearch,
+                        active = false,
+                        activeColor = MaterialTheme.colorScheme.primary,
+                        testTag = "bible_search_button",
+                        modifier = Modifier.weight(1f),
+                        onClick = { showSearchSheet = true }
+                    )
+                    ReaderTopActionButton(
+                        icon = Icons.Default.Bookmarks,
+                        label = s.actionBookmarks,
+                        active = false,
+                        activeColor = MaterialTheme.colorScheme.primary,
+                        testTag = "bible_bookmarks_button",
+                        modifier = Modifier.weight(1f),
+                        onClick = { showSavedSheet = true }
+                    )
+                    ReaderTopActionButton(
+                        icon = Icons.Default.Tune,
+                        label = s.actionFont,
+                        active = false,
+                        activeColor = MaterialTheme.colorScheme.primary,
+                        testTag = "bible_settings_button",
+                        modifier = Modifier.weight(1f),
+                        onClick = { showReaderSettingsSheet = true }
+                    )
                 }
 
-                // Inline Neon Glow Dimmer quick strip (eye comfort for morning reading)
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Brightness6,
-                        contentDescription = null,
-                        tint = tokens.sacredGold.copy(alpha = 0.65f + 0.35f * readerGlowFactor),
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = s.dimNeon,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Slider(
-                        value = preferences.readingNeonDimmer,
-                        onValueChange = onSetReadingGlowDimmer,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp).testTag("reading_neon_dimmer_slider")
-                    )
-                    Text(
-                        text = "${(preferences.readingNeonDimmer * 100).toInt()}%",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 // Active TTS voice control strip (appears smoothly while reading aloud)
                 AnimatedVisibility(visible = ttsState.isSpeaking) {
                     Surface(
@@ -422,7 +410,15 @@ fun BibleReaderScreen(
                                     FilterChip(
                                         selected = ttsState.autoDuckWorship,
                                         onClick = { onSetTtsDucking(!ttsState.autoDuckWorship) },
-                                        label = { Text(if (ttsState.autoDuckWorship) "Музыка тише" else "Без приглушения") }
+                                        label = {
+                                            Text(
+                                                if (s.langCode == "uk") {
+                                                    if (ttsState.autoDuckWorship) "Музика тихіше" else "Без приглушення"
+                                                } else {
+                                                    if (ttsState.autoDuckWorship) "Музыка тише" else "Без приглушения"
+                                                }
+                                            )
+                                        }
                                     )
                                 }
                             }
@@ -972,12 +968,16 @@ fun BibleReaderScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(onClick = { bookPickerSelectedBook = null }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "К списку книг")
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (s.langCode == "uk") "До списку книг" else "К списку книг")
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(chosenLocalizedName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    text = if (maxLoaded > 0) "Выберите главу (1–$maxLoaded готово)" else "Эта книга пока не загружена",
+                                    text = if (maxLoaded > 0) {
+                                        if (s.langCode == "uk") "Оберіть розділ (1–$maxLoaded готово)" else "Выберите главу (1–$maxLoaded готово)"
+                                    } else {
+                                        if (s.langCode == "uk") "Ця книга ще не завантажена" else "Эта книга пока не загружена"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -986,7 +986,7 @@ fun BibleReaderScreen(
                                 showBookSheet = false
                                 bookPickerSelectedBook = null
                             }) {
-                                Icon(Icons.Default.Close, contentDescription = "Закрыть")
+                                Icon(Icons.Default.Close, contentDescription = s.close)
                             }
                         }
                         if (loadedForCurrent.isNotEmpty() && loadedForCurrent.size < totalChapters) {
@@ -1084,12 +1084,14 @@ fun BibleReaderScreen(
                         onSearch(it)
                     },
                     modifier = Modifier.fillMaxWidth().testTag("bible_fts_search_input"),
-                    placeholder = { Text("Например: свет, Пастырь, утро, Енох...") },
+                    placeholder = {
+                        Text(if (s.langCode == "uk") "Наприклад: світло, Пастир, ранок..." else "Например: свет, Пастырь, утро...")
+                    },
                     singleLine = true,
                     trailingIcon = {
                         if (query.isNotEmpty()) {
                             IconButton(onClick = { query = ""; onClearSearch() }) {
-                                Icon(Icons.Default.Close, contentDescription = "Очистить")
+                                Icon(Icons.Default.Close, contentDescription = if (s.langCode == "uk") "Очистити" else "Очистить")
                             }
                         }
                     }
@@ -1150,7 +1152,7 @@ fun BibleReaderScreen(
                 if (tab == 0) {
                     if (bookmarks.isEmpty()) {
                         Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                            Text("Закладок пока нет. Коснитесь иконки закладки у любого стиха.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(s.bookmarksEmptyHint, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } else {
                         LazyColumn(
@@ -1172,7 +1174,7 @@ fun BibleReaderScreen(
                                             Text(bm.excerpt, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }
                                         IconButton(onClick = { onRemoveBookmark(bm.id) }) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Удалить закладку")
+                                            Icon(Icons.Default.Delete, contentDescription = if (s.langCode == "uk") "Видалити закладку" else "Удалить закладку")
                                         }
                                     }
                                 }
@@ -1267,19 +1269,43 @@ fun BibleReaderScreen(
                         selected = preferences.bibleFontStyle == BibleFontStyle.SERIF,
                         onClick = { onSetFontStyle(BibleFontStyle.SERIF) },
                         shape = SegmentedButtonDefaults.itemShape(0, 2)
-                    ) { Text("Lora") }
+                    ) { Text(s.fontBookLabel) }
                     SegmentedButton(
                         selected = preferences.bibleFontStyle == BibleFontStyle.SANS,
                         onClick = { onSetFontStyle(BibleFontStyle.SANS) },
                         shape = SegmentedButtonDefaults.itemShape(1, 2)
-                    ) { Text("Manrope") }
+                    ) { Text(s.fontSimpleLabel) }
                 }
 
-                SliderSettingRow(s.textSizeLabel, "${preferences.bibleFontSizeSp.toInt()} sp", preferences.bibleFontSizeSp, 14f..30f, onSetFontSize)
+                SliderSettingRow(s.textSizeLabel, "${preferences.bibleFontSizeSp.toInt()}", preferences.bibleFontSizeSp, 14f..30f, onSetFontSize)
                 SliderSettingRow(s.lineHeightLabel, "%.1fx".format(preferences.bibleLineHeightMultiplier), preferences.bibleLineHeightMultiplier, 1.25f..2.2f, onSetLineHeight)
-                SliderSettingRow(s.paddingLabel, "${preferences.bibleHorizontalPaddingDp.toInt()} dp", preferences.bibleHorizontalPaddingDp, 10f..34f, onSetHorizontalPadding)
+                SliderSettingRow(s.paddingLabel, "${preferences.bibleHorizontalPaddingDp.toInt()}", preferences.bibleHorizontalPaddingDp, 10f..34f, onSetHorizontalPadding)
+
                 HorizontalDivider()
-                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Brightness6,
+                        contentDescription = null,
+                        tint = tokens.sacredGold,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(s.readingDimmer, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(
+                        text = "${(preferences.readingNeonDimmer * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = tokens.sacredGold
+                    )
+                }
+                Slider(
+                    value = preferences.readingNeonDimmer,
+                    onValueChange = onSetReadingGlowDimmer,
+                    modifier = Modifier.fillMaxWidth().testTag("reading_neon_dimmer_slider")
+                )
+                Spacer(Modifier.height(16.dp))
             }
         }
     }
@@ -1287,25 +1313,70 @@ fun BibleReaderScreen(
     noteDialogVerse?.let { v ->
         AlertDialog(
             onDismissRequest = { noteDialogVerse = null },
-            title = { Text("Заметка к $bookTitle ${v.chapter}:${v.verse}") },
+            title = { Text("${s.verseNoteTitle} $bookTitle ${v.chapter}:${v.verse}") },
             text = {
                 OutlinedTextField(
                     value = noteDraft,
                     onValueChange = { noteDraft = it },
                     modifier = Modifier.fillMaxWidth().height(130.dp),
-                    placeholder = { Text("Ваше размышление...") }
+                    placeholder = { Text(s.notePlaceholder) }
                 )
             },
             confirmButton = {
                 Button(onClick = {
                     onSaveVerseNote(v.bookNumber, v.chapter, v.verse, bookTitle, noteDraft)
                     noteDialogVerse = null
-                }) { Text("Сохранить") }
+                }) { Text(s.save) }
             },
             dismissButton = {
-                TextButton(onClick = { noteDialogVerse = null }) { Text("Отмена") }
+                TextButton(onClick = { noteDialogVerse = null }) { Text(s.cancel) }
             }
         )
+    }
+}
+
+@Composable
+private fun ReaderTopActionButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    activeColor: androidx.compose.ui.graphics.Color,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .height(54.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        shape = RoundedCornerShape(12.dp),
+        color = if (active) activeColor.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (active) activeColor else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = if (active) activeColor else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

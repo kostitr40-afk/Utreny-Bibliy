@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -30,11 +31,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
@@ -45,6 +51,7 @@ import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +61,9 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,6 +106,7 @@ fun WorshipMusicScreen(
     onSearchWorship: (keywords: String, language: String, style: String, vocalMode: WorshipVocalMode, autoPlay: Boolean) -> Unit,
     onPlayTrackItem: (WorshipTrackItem, List<WorshipTrackItem>, Int) -> Unit,
     onPlayConfigured: () -> Unit,
+    onRetryStream: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onStop: () -> Unit,
     onPlayNext: () -> Unit,
@@ -145,6 +155,7 @@ fun WorshipMusicScreen(
     var searchLang by remember(preferences.searchLanguage) { mutableStateOf(preferences.searchLanguage) }
     var searchStyle by remember(preferences.searchStyle) { mutableStateOf(preferences.searchStyle) }
     var vocalMode by remember(preferences.searchVocalMode) { mutableStateOf(preferences.searchVocalMode) }
+    var showAdvanced by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -165,7 +176,14 @@ fun WorshipMusicScreen(
                     )
                     IconButton(
                         onClick = {
-                            if (playerState.currentUri.isNotBlank()) onTogglePlayPause() else onPlayConfigured()
+                            when {
+                                playerState.isPlaying -> onTogglePlayPause()
+                                preferences.musicMode == WorshipMusicMode.SAVED_URL &&
+                                    !playerState.isLiveStream &&
+                                    preferences.savedStreamUrl.isNotBlank() -> onPlayConfigured()
+                                playerState.currentUri.isNotBlank() -> onTogglePlayPause()
+                                else -> onPlayConfigured()
+                            }
                         },
                         modifier = Modifier
                             .size(72.dp)
@@ -178,7 +196,7 @@ fun WorshipMusicScreen(
                         } else {
                             Icon(
                                 imageVector = if (playerState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = "Воспроизвести или поставить на паузу",
+                                contentDescription = if (s.langCode == "uk") "Увімкнути або пауза" else "Включить или пауза",
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(36.dp)
                             )
@@ -195,13 +213,13 @@ fun WorshipMusicScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = playerState.currentSubtitle,
+                    text = if (playerState.isBuffering) s.radioConnecting else playerState.currentSubtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (playerState.isBuffering) tokens.sacredGold else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 Text(
                     text = s.worshipQuickStart,
                     style = MaterialTheme.typography.labelSmall,
@@ -209,75 +227,97 @@ fun WorshipMusicScreen(
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(6.dp))
-                LazyRow(
+                Spacer(Modifier.height(8.dp))
+                // 3 large, beginner-friendly quick-start buttons
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    item {
-                        FilterChip(
-                            selected = false,
-                            onClick = {
-                                onPlayTrackItem(
-                                    WorshipTrackItem(
-                                        id = "builtin_dawn_pad",
-                                        title = if (s.langCode == "uk") "Світанковий акорд (офлайн)" else "Рассветный аккорд (офлайн)",
-                                        subtitle = if (s.langCode == "uk") "Тихий фон для молитви • без інтернету" else "Тихий фон для молитвы • без интернета",
-                                        url = "",
-                                        sourceType = s.badgeOffline
-                                    ),
-                                    emptyList(),
-                                    0
-                                )
-                            },
-                            label = { Text(s.worshipOfflinePadShort) },
-                            modifier = Modifier.testTag("quick_start_offline_pad_chip")
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = false,
-                            onClick = {
-                                WorshipAudioApi.curatedPresets.firstOrNull()?.let { preset ->
-                                    onSaveStream(preset.url, preset.title)
-                                    onPlayTrackItem(preset, WorshipAudioApi.curatedPresets, 0)
-                                }
-                            },
-                            label = { Text(s.worshipRadioShort) },
-                            modifier = Modifier.testTag("quick_start_radio_chip")
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = false,
-                            onClick = { singleAudioLauncher.launch(arrayOf("audio/*")) },
-                            label = { Text(s.worshipPickFileShort) },
-                            modifier = Modifier.testTag("quick_start_file_chip")
-                        )
-                    }
+                    WorshipBigQuickButton(
+                        icon = Icons.Default.MusicNote,
+                        label = s.worshipOfflinePadShort,
+                        active = playerState.isPlaying && playerState.currentUri.contains("dawn_pad"),
+                        testTag = "quick_start_offline_pad_chip",
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onSetMusicMode(WorshipMusicMode.LOCAL_FILE)
+                            onPlayTrackItem(
+                                WorshipTrackItem(
+                                    id = "builtin_dawn_pad",
+                                    title = if (s.langCode == "uk") "Світанковий акорд (офлайн)" else "Рассветный аккорд (офлайн)",
+                                    subtitle = if (s.langCode == "uk") "Тихий фон для молитви • без інтернету" else "Тихий фон для молитвы • без интернета",
+                                    url = "",
+                                    sourceType = s.badgeOffline
+                                ),
+                                emptyList(),
+                                0
+                            )
+                        }
+                    )
+                    WorshipBigQuickButton(
+                        icon = Icons.Default.Radio,
+                        label = s.worshipRadioShort,
+                        active = playerState.isPlaying && playerState.isLiveStream,
+                        testTag = "quick_start_radio_chip",
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onSetMusicMode(WorshipMusicMode.SAVED_URL)
+                            WorshipAudioApi.curatedPresets.firstOrNull()?.let { preset ->
+                                onSaveStream(preset.url, preset.title)
+                                onPlayTrackItem(preset, WorshipAudioApi.curatedPresets, 0)
+                            }
+                        }
+                    )
+                    WorshipBigQuickButton(
+                        icon = Icons.Default.AudioFile,
+                        label = s.worshipPickFileShort,
+                        active = false,
+                        testTag = "quick_start_file_chip",
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onSetMusicMode(WorshipMusicMode.LOCAL_FILE)
+                            singleAudioLauncher.launch(arrayOf("audio/*"))
+                        }
+                    )
                 }
 
                 if (playerState.fadeInActive) {
                     Spacer(Modifier.height(6.dp))
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        SacredPillBadge("Плавное нарастание...", tokens.sacredGold)
+                        SacredPillBadge(
+                            if (s.langCode == "uk") "Плавне наростання..." else "Плавное нарастание...",
+                            tokens.sacredGold
+                        )
                     }
                 }
 
                 if (playerState.fallbackActivated || !playerState.errorMessage.isNullOrBlank()) {
                     Spacer(Modifier.height(8.dp))
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(StatusWarnAmber.copy(alpha = 0.14f))
-                            .padding(10.dp)
+                            .padding(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = playerState.errorMessage ?: "Активен резервный трек с устройства",
+                            text = playerState.errorMessage ?: s.radioFailedFallback,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = StatusWarnAmber
+                            color = StatusWarnAmber,
+                            textAlign = TextAlign.Center
                         )
+                        if (playerState.canRetryStream) {
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedButton(
+                                onClick = onRetryStream,
+                                modifier = Modifier.testTag("worship_retry_stream_button")
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(s.retryButton)
+                            }
+                        }
                     }
                 }
 
@@ -372,32 +412,50 @@ fun WorshipMusicScreen(
                     )
                 }
 
-                // Alarm Fade-in & Sleep Timer
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(s.worshipAlarmFadeLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("${preferences.fadeInSeconds} сек", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                }
-                Text(
-                    text = s.worshipInstantHint,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
-                )
-                Slider(
-                    value = preferences.fadeInSeconds.toFloat(),
-                    onValueChange = { onSetFadeInSeconds(it.toInt()) },
-                    valueRange = 5f..180f
-                )
-
-                Text("Таймер затухания", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Collapsible extra controls (sleep timer + alarm fade-in)
                 Spacer(Modifier.height(4.dp))
-                val timers = listOf(0, 15, 30, 45, 60)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(timers) { _, m ->
-                        FilterChip(
-                            selected = preferences.sleepTimerMinutes == m,
-                            onClick = { onSetSleepTimerMinutes(m) },
-                            label = { Text(if (m == 0) "Выкл" else "$m мин") }
+                TextButton(
+                    onClick = { showAdvanced = !showAdvanced },
+                    modifier = Modifier.fillMaxWidth().testTag("worship_advanced_toggle_button")
+                ) {
+                    Icon(
+                        imageVector = if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (showAdvanced) s.advancedToggleHide else s.advancedToggleShow)
+                }
+
+                AnimatedVisibility(visible = showAdvanced) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(s.worshipAlarmFadeLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${preferences.fadeInSeconds} ${s.secondsUnit}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Text(
+                            text = s.worshipInstantHint,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                         )
+                        Slider(
+                            value = preferences.fadeInSeconds.toFloat(),
+                            onValueChange = { onSetFadeInSeconds(it.toInt()) },
+                            valueRange = 5f..180f
+                        )
+
+                        Text(s.sleepTimerLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val timers = listOf(0, 15, 30, 45, 60)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            itemsIndexed(timers) { _, m ->
+                                FilterChip(
+                                    selected = preferences.sleepTimerMinutes == m,
+                                    onClick = { onSetSleepTimerMinutes(m) },
+                                    label = { Text(if (m == 0) s.offLabel else "$m ${s.minutesUnit}") }
+                                )
+                            }
+                        }
                     }
                 }
                 if (playerState.sleepTimerRemainingSec > 0) {
@@ -405,7 +463,7 @@ fun WorshipMusicScreen(
                     val min = playerState.sleepTimerRemainingSec / 60
                     val sec = playerState.sleepTimerRemainingSec % 60
                     Text(
-                        text = "Остановится через %02d:%02d".format(min, sec),
+                        text = "${s.stopAtPrefix} %02d:%02d".format(min, sec),
                         style = MaterialTheme.typography.labelMedium,
                         color = tokens.sacredGold
                     )
@@ -435,9 +493,9 @@ fun WorshipMusicScreen(
                 }
                 Text(
                     text = when (preferences.musicMode) {
-                        WorshipMusicMode.LOCAL_FILE -> "Офлайн: ваша музыка с телефона или встроенный тихий фон."
-                        WorshipMusicMode.SAVED_URL -> "Онлайн: христианские радиостанции (ВЕРА, Радонеж, Град Петров и др.)."
-                        WorshipMusicMode.AUTO_SEARCH -> "Онлайн: поиск христианских песен и радио по словам."
+                        WorshipMusicMode.LOCAL_FILE -> s.worshipOfflineDesc
+                        WorshipMusicMode.SAVED_URL -> s.worshipRadioDesc
+                        WorshipMusicMode.AUTO_SEARCH -> s.worshipSearchDesc
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -446,14 +504,14 @@ fun WorshipMusicScreen(
             }
         }
 
-        // === Mode 1: Local File or Folder (SAF) + Fallback ===
+        // === Mode 1: Local File or Folder (offline) ===
         if (preferences.musicMode == WorshipMusicMode.LOCAL_FILE) {
             item {
                 SacredNeonCard {
-                    Text("Локальные аудиофайлы (SAF)", style = MaterialTheme.typography.titleMedium)
+                    Text(s.worshipPickFileShort, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Поддержка .mp3, .flac, .m4a, .ogg без широких разрешений к памяти.",
+                        s.worshipOfflineDesc,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -465,7 +523,7 @@ fun WorshipMusicScreen(
                         ) {
                             Icon(Icons.Default.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Файл")
+                            Text(s.pickOwnMusic, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = { folderLauncher.launch(null) },
@@ -473,16 +531,24 @@ fun WorshipMusicScreen(
                         ) {
                             Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Папка")
+                            Text(s.pickFolder, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (preferences.localAudioName.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
-                        Text("Выбран файл: ${preferences.localAudioName}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            "${s.ownFileLabel}: ${preferences.localAudioName}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                     if (preferences.localFolderName.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
-                        Text("Папка: ${preferences.localFolderName} (${localFolderTracks.size} треков)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
+                        Text(
+                            "${s.pickFolder}: ${preferences.localFolderName} (${localFolderTracks.size})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
                     }
                 }
             }
@@ -494,38 +560,8 @@ fun WorshipMusicScreen(
             }
         }
 
-        // === Mode 2: Saved Stream URL ===
+        // === Mode 2: Christian Radio (1-tap presets FIRST; manual link inside advanced) ===
         if (preferences.musicMode == WorshipMusicMode.SAVED_URL) {
-            item {
-                SacredNeonCard {
-                    Text("Прямая ссылка на поток / радио", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = streamTitleInput,
-                        onValueChange = { streamTitleInput = it },
-                        label = { Text("Название источника") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = streamUrlInput,
-                        onValueChange = { streamUrlInput = it },
-                        label = { Text("URL потока (.mp3 / .m3u8 / radio)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("stream_url_input")
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Button(
-                        onClick = { onSaveStream(streamUrlInput, streamTitleInput) },
-                        modifier = Modifier.fillMaxWidth().testTag("save_stream_button")
-                    ) {
-                        Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Сохранить и выбрать")
-                    }
-                }
-            }
             item {
                 Text(s.christianRadioHeader, style = MaterialTheme.typography.titleSmall, color = tokens.sacredGold)
             }
@@ -540,56 +576,93 @@ fun WorshipMusicScreen(
                     }
                 )
             }
+            if (showAdvanced) {
+                item {
+                    SacredNeonCard {
+                        Text(s.manualLinkTitle, style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = streamTitleInput,
+                            onValueChange = { streamTitleInput = it },
+                            label = { Text(if (s.langCode == "uk") "Назва станції" else "Название станции") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = streamUrlInput,
+                            onValueChange = { streamUrlInput = it },
+                            label = { Text(if (s.langCode == "uk") "Адреса потоку (https://...)" else "Адрес потока (https://...)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("stream_url_input")
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = { onSaveStream(streamUrlInput, streamTitleInput) },
+                            modifier = Modifier.fillMaxWidth().testTag("save_stream_button")
+                        ) {
+                            Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(s.save)
+                        }
+                    }
+                }
+            }
         }
 
         // === Mode 3: Automatic Open Worship Search ===
         if (preferences.musicMode == WorshipMusicMode.AUTO_SEARCH) {
             item {
                 SacredNeonCard {
-                    Text("Автоматический поиск прославления", style = MaterialTheme.typography.titleMedium)
+                    Text(s.searchCatalogTitle, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     OutlinedTextField(
                         value = keywordsInput,
                         onValueChange = { keywordsInput = it },
-                        label = { Text("Ключевые слова") },
+                        label = { Text(if (s.langCode == "uk") "Слово для пошуку" else "Слово для поиска") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("worship_search_keywords_input")
                     )
                     Spacer(Modifier.height(8.dp))
-                    Text("Язык", style = MaterialTheme.typography.labelSmall)
+                    Text(if (s.langCode == "uk") "Мова" else "Язык", style = MaterialTheme.typography.labelSmall)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item { FilterChip(selected = searchLang == "ru", onClick = { searchLang = "ru" }, label = { Text("Русский") }) }
                         item { FilterChip(selected = searchLang == "uk", onClick = { searchLang = "uk" }, label = { Text("Українська") }) }
                         item { FilterChip(selected = searchLang == "en", onClick = { searchLang = "en" }, label = { Text("English") }) }
                     }
-                    Text("Стиль", style = MaterialTheme.typography.labelSmall)
-                    val styles = listOf("ambient" to "Эмбиент", "piano" to "Пиано", "worship" to "Прославление", "choir" to "Хор")
+                    Text(if (s.langCode == "uk") "Стиль" else "Стиль", style = MaterialTheme.typography.labelSmall)
+                    val styles = listOf(
+                        "ambient" to (if (s.langCode == "uk") "Тихий фон" else "Тихий фон"),
+                        "piano" to (if (s.langCode == "uk") "Піаніно" else "Пиано"),
+                        "worship" to (if (s.langCode == "uk") "Прославлення" else "Прославление"),
+                        "choir" to "Хор"
+                    )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         itemsIndexed(styles) { _, (code, label) ->
                             FilterChip(selected = searchStyle == code, onClick = { searchStyle = code }, label = { Text(label) })
                         }
                     }
-                    Text("Вокал", style = MaterialTheme.typography.labelSmall)
+                    Text(if (s.langCode == "uk") "Голос" else "Голос", style = MaterialTheme.typography.labelSmall)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
                             FilterChip(
                                 selected = vocalMode == WorshipVocalMode.INSTRUMENTAL,
                                 onClick = { vocalMode = WorshipVocalMode.INSTRUMENTAL },
-                                label = { Text("Инструментал") }
+                                label = { Text(if (s.langCode == "uk") "Без слів" else "Без слов") }
                             )
                         }
                         item {
                             FilterChip(
                                 selected = vocalMode == WorshipVocalMode.VOCAL,
                                 onClick = { vocalMode = WorshipVocalMode.VOCAL },
-                                label = { Text("С вокалом") }
+                                label = { Text(if (s.langCode == "uk") "З голосом" else "С голосом") }
                             )
                         }
                         item {
                             FilterChip(
                                 selected = vocalMode == WorshipVocalMode.ANY,
                                 onClick = { vocalMode = WorshipVocalMode.ANY },
-                                label = { Text("Любой") }
+                                label = { Text(if (s.langCode == "uk") "Будь-який" else "Любой") }
                             )
                         }
                     }
@@ -601,13 +674,13 @@ fun WorshipMusicScreen(
                         ) {
                             Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Найти")
+                            Text(s.actionSearch)
                         }
                         OutlinedButton(
                             onClick = { onSearchWorship(keywordsInput, searchLang, searchStyle, vocalMode, true) },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Найти и играть")
+                            Text(if (s.langCode == "uk") "Знайти і грати" else "Найти и играть", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (isSearching) {
@@ -615,7 +688,7 @@ fun WorshipMusicScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("Поиск в открытом каталоге...", style = MaterialTheme.typography.bodyMedium)
+                            Text(if (s.langCode == "uk") "Шукаю..." else "Ищу...", style = MaterialTheme.typography.bodyMedium)
                         }
                     } else if (!searchStatus.isNullOrBlank()) {
                         Spacer(Modifier.height(6.dp))
@@ -629,7 +702,7 @@ fun WorshipMusicScreen(
             }
         }
 
-        // === Offline Fallback Track (Always Visible per Spec Section 3) ===
+        // === Offline Fallback Card (simple by default, custom file picker under Дополнительно) ===
         item {
             SacredNeonCard(goldAccentBorder = true, ornateCorners = true) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -639,25 +712,37 @@ fun WorshipMusicScreen(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Приложение полностью работает без интернета: если свой файл не выбран или пропала сеть, автоматически включается встроенный рассветный аккорд.",
+                    if (s.langCode == "uk") {
+                        "Якщо пропаде інтернет, додаток сам увімкне тихий вбудований фон для молитви."
+                    } else {
+                        "Если пропадёт интернет, приложение само включит тихий встроенный фон для молитвы."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = preferences.fallbackLocalName.ifBlank { "По умолчанию: встроенный фон" },
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedButton(
-                        onClick = { fallbackAudioLauncher.launch(arrayOf("audio/*")) },
-                        modifier = Modifier.testTag("pick_fallback_audio_button")
-                    ) {
-                        Text("Свой файл")
+                AnimatedVisibility(visible = showAdvanced) {
+                    Column {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = preferences.fallbackLocalName.ifBlank { s.defaultOfflinePadHint },
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            OutlinedButton(
+                                onClick = { fallbackAudioLauncher.launch(arrayOf("audio/*")) },
+                                modifier = Modifier.testTag("pick_fallback_audio_button")
+                            ) {
+                                Text(s.ownFileLabel)
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -666,10 +751,10 @@ fun WorshipMusicScreen(
                         onPlayTrackItem(
                             WorshipTrackItem(
                                 id = "builtin_dawn_pad",
-                                title = "Рассветный аккорд (встроенный)",
-                                subtitle = "100% офлайн-фон для молитвы",
+                                title = if (s.langCode == "uk") "Світанковий акорд (офлайн)" else "Рассветный аккорд (офлайн)",
+                                subtitle = if (s.langCode == "uk") "Тихий фон для молитви • без інтернету" else "Тихий фон для молитвы • без интернета",
                                 url = "",
-                                sourceType = "Офлайн"
+                                sourceType = s.badgeOffline
                             ),
                             emptyList(),
                             0
@@ -679,9 +764,56 @@ fun WorshipMusicScreen(
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Включить встроенный офлайн-фон")
+                    Text(s.playBuiltinPad)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun WorshipBigQuickButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .height(58.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        shape = RoundedCornerShape(14.dp),
+        color = if (active) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        }
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }

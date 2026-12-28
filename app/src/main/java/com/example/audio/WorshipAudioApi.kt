@@ -174,9 +174,9 @@ object WorshipAudioApi {
                                 WorshipTrackItem(
                                     id = "itunes_${item.optLong("trackId", i.toLong())}",
                                     title = trackName,
-                                    subtitle = "$artistName • Предпрослушивание",
+                                    subtitle = "$artistName • Отрывок 30 сек",
                                     url = previewUrl,
-                                    sourceType = "PREVIEW",
+                                    sourceType = "ПЕСНЯ",
                                     isLiveStream = false
                                 )
                             )
@@ -189,7 +189,7 @@ object WorshipAudioApi {
         if (results.isNotEmpty()) {
             Result.success(results.distinctBy { it.url })
         } else {
-            Result.failure(IllegalStateException("Каталог недоступен или нет сети. Будет использован резервный трек."))
+            Result.failure(IllegalStateException("Не удалось найти треки. Проверьте интернет или включите тихий фон."))
         }
     }
 }

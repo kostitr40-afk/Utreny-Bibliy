@@ -356,7 +356,7 @@ fun MorningHomeScreen(
                             text = when {
                                 playerState.isDucked && playerState.isPlaying -> "${s.worshipDuckedStatus} • ${(playerState.volume * 100).toInt()}%"
                                 playerState.fallbackActivated -> s.worshipFallbackStatus
-                                playerState.isBuffering -> s.worshipBufferingStatus
+                                playerState.isBuffering -> s.radioConnecting
                                 playerState.isPlaying -> "${s.worshipPlayingStatus} • ${(playerState.volume * 100).toInt()}%"
                                 else -> s.musicDefaultHint
                             },
@@ -615,9 +615,9 @@ fun MorningHomeScreen(
     // Inline Note / Prayer Editor Dialog
     editingTarget?.let { target ->
         val title = when (target) {
-            "PROMISE" -> "Личная заметка к обетованию"
-            "GOLDEN" -> "Размышление над золотым стихом"
-            else -> "Молитвенное вступление"
+            "PROMISE" -> s.promiseNoteTitle
+            "GOLDEN" -> s.goldenNoteTitle
+            else -> s.prayerNoteTitle
         }
         AlertDialog(
             onDismissRequest = { editingTarget = null },
@@ -627,7 +627,7 @@ fun MorningHomeScreen(
                     value = draftText,
                     onValueChange = { draftText = it },
                     modifier = Modifier.fillMaxWidth().height(150.dp),
-                    placeholder = { Text("Запишите ваши мысли, благодарность или молитву...") }
+                    placeholder = { Text(s.notePlaceholder) }
                 )
             },
             confirmButton = {
@@ -639,12 +639,12 @@ fun MorningHomeScreen(
                     }
                     editingTarget = null
                 }) {
-                    Text("Сохранить")
+                    Text(s.save)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { editingTarget = null }) {
-                    Text("Отмена")
+                    Text(s.cancel)
                 }
             }
         )
@@ -718,7 +718,7 @@ private fun DevotionalVerseCard(
                     .padding(10.dp)
             ) {
                 Text(
-                    text = "Заметка: $noteText",
+                    text = "${LocalAppStrings.current.noteLabel}: $noteText",
                     style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic),
                     color = MaterialTheme.colorScheme.onSurface
                 )

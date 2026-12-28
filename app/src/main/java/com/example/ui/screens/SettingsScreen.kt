@@ -199,7 +199,7 @@ fun SettingsScreen(
                 ) {
                     Text(s.bundledTranslationsTitle, style = MaterialTheme.typography.titleMedium)
                     IconButton(onClick = { showImportGuide = true }) {
-                        Icon(Icons.Default.HelpOutline, contentDescription = "Инструкция по импорту")
+                        Icon(Icons.Default.HelpOutline, contentDescription = s.formats)
                     }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -211,19 +211,19 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(tr.name, style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "${tr.shortCode} • ${tr.sourceFormat} • ${tr.bookCount} книг • ${tr.verseCount} ст.",
+                                "${tr.shortCode} • ${tr.bookCount} ${if (s.langCode == "uk") "книг" else "книг"} • ${tr.verseCount} ${if (s.langCode == "uk") "вірш." else "ст."}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         if (tr.id == preferences.activeTranslationId) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = "Активный", tint = tokens.statusReady, modifier = Modifier.size(22.dp))
+                            Icon(Icons.Default.CheckCircle, contentDescription = s.active, tint = tokens.statusReady, modifier = Modifier.size(22.dp))
                         } else {
-                            TextButton(onClick = { onActivateTranslation(tr.id) }) { Text("Выбрать") }
+                            TextButton(onClick = { onActivateTranslation(tr.id) }) { Text(s.choose) }
                         }
                         if (tr.sourceFormat != "BUILT-IN") {
                             IconButton(onClick = { onDeleteTranslation(tr.id) }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Удалить перевод")
+                                Icon(Icons.Default.Delete, contentDescription = if (s.langCode == "uk") "Видалити переклад" else "Удалить перевод")
                             }
                         }
                     }
@@ -237,10 +237,10 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Импорт файла")
+                        Text(s.importFile)
                     }
                     OutlinedButton(onClick = { showImportGuide = true }) {
-                        Text("Форматы")
+                        Text(s.formats)
                     }
                 }
             }
@@ -249,24 +249,24 @@ fun SettingsScreen(
         // === Bible Reading Defaults ===
         item {
             SacredNeonCard {
-                Text("Параметры текста Писания", style = MaterialTheme.typography.titleMedium)
+                Text(s.textSettingsTitle, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = preferences.bibleFontStyle == BibleFontStyle.SERIF,
                         onClick = { onSetBibleFontStyle(BibleFontStyle.SERIF) },
                         shape = SegmentedButtonDefaults.itemShape(0, 2)
-                    ) { Text("Lora (книжный)") }
+                    ) { Text(s.fontBookLabel) }
                     SegmentedButton(
                         selected = preferences.bibleFontStyle == BibleFontStyle.SANS,
                         onClick = { onSetBibleFontStyle(BibleFontStyle.SANS) },
                         shape = SegmentedButtonDefaults.itemShape(1, 2)
-                    ) { Text("Manrope") }
+                    ) { Text(s.fontSimpleLabel) }
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Размер шрифта", style = MaterialTheme.typography.bodyMedium)
-                    Text("${preferences.bibleFontSizeSp.toInt()} sp", style = MaterialTheme.typography.labelMedium)
+                    Text(s.textSizeLabel, style = MaterialTheme.typography.bodyMedium)
+                    Text("${preferences.bibleFontSizeSp.toInt()}", style = MaterialTheme.typography.labelMedium)
                 }
                 Slider(value = preferences.bibleFontSizeSp, onValueChange = onSetBibleFontSize, valueRange = 14f..30f)
                 Spacer(Modifier.height(6.dp))
@@ -275,12 +275,12 @@ fun SettingsScreen(
                         selected = preferences.bibleReadingMode == BibleReadingMode.CHAPTER,
                         onClick = { onSetBibleReadingMode(BibleReadingMode.CHAPTER) },
                         shape = SegmentedButtonDefaults.itemShape(0, 2)
-                    ) { Text("Целая глава") }
+                    ) { Text(s.modeChapter) }
                     SegmentedButton(
                         selected = preferences.bibleReadingMode == BibleReadingMode.PASSAGE,
                         onClick = { onSetBibleReadingMode(BibleReadingMode.PASSAGE) },
                         shape = SegmentedButtonDefaults.itemShape(1, 2)
-                    ) { Text("Отрывок") }
+                    ) { Text(s.modePassage) }
                 }
             }
         }
@@ -298,8 +298,13 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(block.type.titleRu, style = MaterialTheme.typography.titleSmall)
-                            Text(block.type.subtitleRu, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val blockTitle = when (block.type) {
+                                com.example.data.prefs.MorningBlockType.PRAYER_INTRO -> s.prayerTitle
+                                com.example.data.prefs.MorningBlockType.DAILY_PROMISE -> if (s.langCode == "uk") "Обітниця дня" else "Обетование дня"
+                                com.example.data.prefs.MorningBlockType.GOLDEN_VERSE -> if (s.langCode == "uk") "Золотий вірш" else "Золотой стих"
+                                com.example.data.prefs.MorningBlockType.SCRIPTURE_READING -> if (s.langCode == "uk") "Читання Писання" else "Чтение Писания"
+                            }
+                            Text(blockTitle, style = MaterialTheme.typography.titleSmall)
                         }
                         IconButton(
                             onClick = {
@@ -363,24 +368,26 @@ fun SettingsScreen(
     if (showImportGuide) {
         AlertDialog(
             onDismissRequest = { showImportGuide = false },
-            title = { Text("Подключение эфиопской Библии") },
+            title = {
+                Text(if (s.langCode == "uk") "Як додати свій файл Біблії" else "Как добавить свой файл Библии")
+            },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Поддерживаются 3 формата импорта без пересборки APK:", style = MaterialTheme.typography.titleSmall)
-                    SacredPillBadge("1. JSON")
                     Text(
-                        "{\n  \"name\": \"Эфиопская Библия 81\",\n  \"language\": \"ru\",\n  \"shortCode\": \"ETH81\",\n  \"verses\": [\n    {\"bookNumber\": 16, \"chapter\": 1, \"verse\": 1, \"text\": \"...\"}\n  ]\n}",
-                        style = MaterialTheme.typography.labelSmall
+                        if (s.langCode == "uk") {
+                            "Повна українська (66 книг) та російська (78 книг) Біблії вже в телефоні і працюють без інтернету.\n\nЯкщо у вас є додатковий файл (наприклад, рідкісні книги ефіопського канону), натисніть «Додати файл». Підтримуються формати:"
+                        } else {
+                            "Полная русская (78 книг) и українська (66 книг) Библии уже в телефоне и работают без интернета.\n\nЕсли у вас есть дополнительный файл (например, редкие книги эфиопского канона), нажмите «Добавить файл». Поддерживаются форматы:"
+                        },
+                        style = MaterialTheme.typography.bodyMedium
                     )
-                    SacredPillBadge("2. USFM (.usfm / .sfm)")
-                    Text("Теги \\id ENO, \\c 1, \\v 1 Текст стиха... Коды эфиопских книг: ENO (16), JUB (15), 1MQ (44), 2MQ (45), 3MQ (46).", style = MaterialTheme.typography.bodyMedium)
-                    SacredPillBadge("3. SQLite (.db / .sqlite)")
-                    Text("Таблица verses / bible с колонками: bookNumber (или book, 1..81), chapter, verse, text.", style = MaterialTheme.typography.bodyMedium)
-                    Text("Полная таблица нумерации 81 книги также сохранена в корне проекта: ETHIOPIAN_BIBLE_IMPORT.md.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    SacredPillBadge("JSON (.json)")
+                    SacredPillBadge("USFM (.usfm / .sfm)")
+                    SacredPillBadge("SQLite (.db / .sqlite)")
                 }
             },
             confirmButton = {
-                Button(onClick = { showImportGuide = false }) { Text("Понятно") }
+                Button(onClick = { showImportGuide = false }) { Text(s.close) }
             }
         )
     }

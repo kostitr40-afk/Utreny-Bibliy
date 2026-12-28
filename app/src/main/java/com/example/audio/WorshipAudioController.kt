@@ -27,7 +27,11 @@ data class WorshipPlayerState(
     val isLiveStream: Boolean = false,
     val errorMessage: String? = null,
     val playlist: List<WorshipTrackItem> = emptyList(),
-    val currentIndex: Int = 0
+    val currentIndex: Int = 0,
+    val canRetryStream: Boolean = false,
+    val retryUri: String = "",
+    val retryTitle: String = "",
+    val retrySubtitle: String = ""
 )
 
 /**
@@ -69,6 +73,23 @@ object WorshipAudioController {
             _state.update { it.copy(playlist = playlist, currentIndex = startIndex.coerceIn(0, playlist.lastIndex)) }
         }
         runCatching { ContextCompat.startForegroundService(context, intent) }
+    }
+
+    fun retryLastStream(context: Context, volume: Float, fallbackUri: String = "", fallbackName: String = "") {
+        val s = _state.value
+        if (s.retryUri.isBlank()) return
+        playTrack(
+            context = context,
+            title = s.retryTitle.ifBlank { "Радио" },
+            subtitle = s.retrySubtitle.ifBlank { "Прямой эфир" },
+            uri = s.retryUri,
+            volume = volume,
+            fadeInSeconds = 0,
+            fallbackUri = fallbackUri,
+            fallbackName = fallbackName,
+            playlist = s.playlist,
+            startIndex = s.currentIndex
+        )
     }
 
     fun togglePlayPause(context: Context) {

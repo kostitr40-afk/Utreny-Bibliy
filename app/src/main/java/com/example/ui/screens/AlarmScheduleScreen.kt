@@ -206,9 +206,15 @@ fun AlarmScheduleScreen(
                         }
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SacredPillBadge("Fade-in ${alarm.fadeInSeconds}с", MaterialTheme.colorScheme.secondary)
+                            SacredPillBadge(
+                                "${if (s.langCode == "uk") "Плавно" else "Плавно"} ${alarm.fadeInSeconds}${if (s.langCode == "uk") "с" else "с"}",
+                                MaterialTheme.colorScheme.secondary
+                            )
                             if (alarm.autoOpenBible) {
-                                SacredPillBadge("Авто-Библия", tokens.sacredGold)
+                                SacredPillBadge(
+                                    if (s.langCode == "uk") "Авто-Біблія" else "Авто-Библия",
+                                    tokens.sacredGold
+                                )
                             }
                         }
                     }
@@ -223,31 +229,35 @@ fun AlarmScheduleScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = tokens.sacredGold, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Надёжный запуск утром", style = MaterialTheme.typography.titleMedium, color = tokens.sacredGold)
+                        Text(
+                            if (s.langCode == "uk") "Надійний запуск вранці" else "Надёжный запуск утром",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = tokens.sacredGold
+                        )
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        if (readiness.isOnePlusOrOxygenOs) {
-                            "Обнаружено устройство OnePlus/OxygenOS. Отключите оптимизацию батареи и разрешите автозапуск, чтобы утренний будильник срабатывал вовремя."
+                        if (s.langCode == "uk") {
+                            "Щоб будильник точно спрацював вранці, увімкніть потрібні дозволи нижче."
                         } else {
-                            "Для стабильного срабатывания утром проверьте системные разрешения ниже (особенно на OxygenOS / OnePlus 9)."
+                            "Чтобы будильник точно сработал утром, включите нужные разрешения ниже."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(10.dp))
                     ReadinessRow(
-                        label = "Точные будильники (Exact Alarm)",
+                        label = if (s.langCode == "uk") "Точні будильники" else "Точные будильники",
                         ok = readiness.exactAlarmAllowed,
                         onFix = { OxygenOsHelper.openExactAlarmSettings(context) }
                     )
                     ReadinessRow(
-                        label = "Показ поверх блокировки (Full-Screen)",
+                        label = if (s.langCode == "uk") "Показ поверх екрана блокування" else "Показ поверх экрана блокировки",
                         ok = readiness.fullScreenAllowed,
                         onFix = { OxygenOsHelper.openFullScreenIntentSettings(context) }
                     )
                     ReadinessRow(
-                        label = "Уведомления",
+                        label = if (s.langCode == "uk") "Сповіщення" else "Уведомления",
                         ok = readiness.notificationsEnabled,
                         onFix = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -258,7 +268,7 @@ fun AlarmScheduleScreen(
                         }
                     )
                     ReadinessRow(
-                        label = "Без оптимизации батареи OxygenOS",
+                        label = if (s.langCode == "uk") "Робота у фоні без обмежень" else "Работа в фоне без ограничений",
                         ok = readiness.batteryUnrestricted,
                         onFix = { OxygenOsHelper.openBatteryOptimizationSettings(context) }
                     )
@@ -295,7 +305,9 @@ private fun ReadinessRow(label: String, ok: Boolean, onFix: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         if (!ok) {
-            TextButton(onClick = onFix) { Text("Настроить") }
+            TextButton(onClick = onFix) {
+                Text(if (LocalAppStrings.current.langCode == "uk") "Увімкнути" else "Включить")
+            }
         }
     }
 }
@@ -307,6 +319,7 @@ private fun AlarmEditDialog(
     onDismiss: () -> Unit,
     onConfirm: (AlarmScheduleEntity) -> Unit
 ) {
+    val s = LocalAppStrings.current
     val timeState = rememberTimePickerState(
         initialHour = initial.hour,
         initialMinute = initial.minute,
@@ -317,11 +330,23 @@ private fun AlarmEditDialog(
     var fadeIn by remember { mutableIntStateOf(initial.fadeInSeconds) }
     var autoBible by remember { mutableStateOf(initial.autoOpenBible) }
     var autoMusic by remember { mutableStateOf(initial.autoStartMusic) }
-    val dayNames = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+    val dayNames = if (s.langCode == "uk") {
+        listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд")
+    } else {
+        listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial.id == 0) "Новое расписание" else "Изменить расписание") },
+        title = {
+            Text(
+                if (initial.id == 0) {
+                    if (s.langCode == "uk") "Новий будильник" else "Новый будильник"
+                } else {
+                    if (s.langCode == "uk") "Змінити будильник" else "Изменить будильник"
+                }
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -333,7 +358,7 @@ private fun AlarmEditDialog(
                 OutlinedTextField(
                     value = label,
                     onValueChange = { label = it },
-                    label = { Text("Название") },
+                    label = { Text(if (s.langCode == "uk") "Назва" else "Название") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -367,8 +392,8 @@ private fun AlarmEditDialog(
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Нарастание музыки", style = MaterialTheme.typography.bodyMedium)
-                    Text("$fadeIn сек", style = MaterialTheme.typography.labelMedium)
+                    Text(s.worshipAlarmFadeLabel, style = MaterialTheme.typography.bodyMedium)
+                    Text("$fadeIn ${s.secondsUnit}", style = MaterialTheme.typography.labelMedium)
                 }
                 Slider(
                     value = fadeIn.toFloat(),
@@ -377,11 +402,17 @@ private fun AlarmEditDialog(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = autoBible, onCheckedChange = { autoBible = it })
-                    Text("Автоматически открывать Библию", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (s.langCode == "uk") "Відкривати Біблію одразу" else "Открывать Библию сразу",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = autoMusic, onCheckedChange = { autoMusic = it })
-                    Text("Запускать музыку прославления", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (s.langCode == "uk") "Вмикати тиху музику" else "Включать тихую музыку",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
             }
         },
@@ -390,7 +421,7 @@ private fun AlarmEditDialog(
                 onClick = {
                     onConfirm(
                         initial.copy(
-                            label = label.ifBlank { "Утренняя молитва" },
+                            label = label.ifBlank { if (s.langCode == "uk") "Ранкова молитва" else "Утренняя молитва" },
                             hour = timeState.hour,
                             minute = timeState.minute,
                             daysMask = if (daysMask == 0) 0b1111111 else daysMask,
@@ -401,10 +432,10 @@ private fun AlarmEditDialog(
                     )
                 },
                 modifier = Modifier.testTag("save_alarm_confirm_button")
-            ) { Text("Сохранить") }
+            ) { Text(s.save) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = onDismiss) { Text(s.cancel) }
         }
     )
 }

@@ -18,6 +18,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -55,13 +56,27 @@ class WorshipPlaybackService : MediaSessionService() {
     private var usedFallbackForCurrent: Boolean = false
     private var usedBuiltinPad: Boolean = false
     private var currentTitle: String = "Музыка прославления"
+    private var lastAttemptedUri: String = ""
+    private var lastAttemptedTitle: String = ""
+    private var lastAttemptedSubtitle: String = ""
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
         ensureNotificationChannel()
 
+        // Fast-start buffer so live Christian radio begins playing quickly even on simple mobile networks
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                1_500,  // minBufferMs
+                15_000, // maxBufferMs
+                800,    // bufferForPlaybackMs (fast start!)
+                1_500   // bufferForPlaybackAfterRebufferMs
+            )
+            .build()
+
         val exo = ExoPlayer.Builder(this)
+            .setLoadControl(loadControl)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -96,21 +111,30 @@ class WorshipPlaybackService : MediaSessionService() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                val failedIsOnline = lastAttemptedUri.startsWith("http", ignoreCase = true)
                 if (!usedFallbackForCurrent && fallbackUri.isNotBlank()) {
                     usedFallbackForCurrent = true
                     WorshipAudioController.updateState {
                         it.copy(
                             fallbackActivated = true,
-                            errorMessage = "Сеть недоступна — включён резервный трек с телефона",
+                            errorMessage = if (failedIsOnline) {
+                                "Радио не ответило — включён резервный трек"
+                            } else {
+                                "Не удалось открыть файл — включён резервный трек"
+                            },
                             currentTitle = fallbackName.ifBlank { "Резервный трек" },
                             currentSubtitle = "Офлайн-резерв с устройства",
-                            currentUri = fallbackUri
+                            currentUri = fallbackUri,
+                            canRetryStream = failedIsOnline,
+                            retryUri = if (failedIsOnline) lastAttemptedUri else "",
+                            retryTitle = lastAttemptedTitle,
+                            retrySubtitle = lastAttemptedSubtitle
                         )
                     }
                     playUriInternal(
                         uri = fallbackUri,
                         title = fallbackName.ifBlank { "Резервный трек" },
-                        fadeInSeconds = 10
+                        fadeInSeconds = 0
                     )
                 } else if (!usedBuiltinPad) {
                     usedBuiltinPad = true
@@ -120,19 +144,31 @@ class WorshipPlaybackService : MediaSessionService() {
                         WorshipAudioController.updateState {
                             it.copy(
                                 fallbackActivated = true,
-                                errorMessage = "Нет сети — включён встроенный рассветный эмбиент",
-                                currentTitle = "Рассветный аккорд (встроенный)",
-                                currentSubtitle = "Офлайн-звук для утренней молитвы",
-                                currentUri = padUri
+                                errorMessage = if (failedIsOnline) {
+                                    "Радио не ответило — включён тихий фон (офлайн)"
+                                } else {
+                                    "Не удалось открыть источник — включён тихий фон"
+                                },
+                                currentTitle = "Тихий фон (офлайн)",
+                                currentSubtitle = "Встроенный звук для молитвы",
+                                currentUri = padUri,
+                                canRetryStream = failedIsOnline,
+                                retryUri = if (failedIsOnline) lastAttemptedUri else "",
+                                retryTitle = lastAttemptedTitle,
+                                retrySubtitle = lastAttemptedSubtitle
                             )
                         }
-                        playUriInternal(padUri, "Рассветный аккорд", fadeInSeconds = 8)
+                        playUriInternal(padUri, "Тихий фон (офлайн)", fadeInSeconds = 0)
                     } else {
                         WorshipAudioController.updateState {
                             it.copy(
                                 isPlaying = false,
                                 isBuffering = false,
-                                errorMessage = "Не удалось воспроизвести источник. Выберите локальный файл."
+                                errorMessage = "Не удалось включить звук. Попробуйте тихий фон или свой файл.",
+                                canRetryStream = failedIsOnline,
+                                retryUri = if (failedIsOnline) lastAttemptedUri else "",
+                                retryTitle = lastAttemptedTitle,
+                                retrySubtitle = lastAttemptedSubtitle
                             )
                         }
                     }
@@ -141,7 +177,11 @@ class WorshipPlaybackService : MediaSessionService() {
                         it.copy(
                             isPlaying = false,
                             isBuffering = false,
-                            errorMessage = "Не удалось воспроизвести источник. Выберите локальный файл или другую ссылку."
+                            errorMessage = "Не удалось включить источник. Попробуйте снова или выберите другой.",
+                            canRetryStream = failedIsOnline,
+                            retryUri = if (failedIsOnline) lastAttemptedUri else "",
+                            retryTitle = lastAttemptedTitle,
+                            retrySubtitle = lastAttemptedSubtitle
                         )
                     }
                 }
@@ -188,6 +228,9 @@ class WorshipPlaybackService : MediaSessionService() {
                 }
 
                 if (uri.isNotBlank()) {
+                    lastAttemptedUri = uri
+                    lastAttemptedTitle = title
+                    lastAttemptedSubtitle = subtitle
                     WorshipAudioController.updateState {
                         it.copy(
                             currentTitle = title,
@@ -196,11 +239,18 @@ class WorshipPlaybackService : MediaSessionService() {
                             volume = targetVolume,
                             fallbackActivated = false,
                             errorMessage = null,
-                            isBuffering = true
+                            isBuffering = uri.startsWith("http", ignoreCase = true),
+                            canRetryStream = false,
+                            retryUri = "",
+                            retryTitle = "",
+                            retrySubtitle = ""
                         )
                     }
                     playUriInternal(uri, title, fadeInSec)
                 } else if (fallbackUri.isNotBlank()) {
+                    lastAttemptedUri = fallbackUri
+                    lastAttemptedTitle = fallbackName
+                    lastAttemptedSubtitle = "Офлайн-резерв с устройства"
                     usedFallbackForCurrent = true
                     WorshipAudioController.updateState {
                         it.copy(
@@ -208,25 +258,30 @@ class WorshipPlaybackService : MediaSessionService() {
                             currentSubtitle = "Офлайн-резерв с устройства",
                             currentUri = fallbackUri,
                             fallbackActivated = true,
-                            errorMessage = null
+                            errorMessage = null,
+                            isBuffering = false,
+                            canRetryStream = false
                         )
                     }
                     playUriInternal(fallbackUri, fallbackName.ifBlank { "Резервный трек" }, fadeInSec)
                 } else {
+                    lastAttemptedUri = ""
                     usedBuiltinPad = true
                     serviceScope.launch {
                         val padFile = AmbientFallbackAudio.getOrCreate(this@WorshipPlaybackService)
                         val padUri = padFile.toURI().toString()
                         WorshipAudioController.updateState {
                             it.copy(
-                                currentTitle = "Рассветный аккорд (встроенный)",
-                                currentSubtitle = "Офлайн-звук для утренней молитвы",
+                                currentTitle = title.ifBlank { "Тихий фон (офлайн)" },
+                                currentSubtitle = subtitle.ifBlank { "Встроенный звук для молитвы" },
                                 currentUri = padUri,
-                                fallbackActivated = true,
-                                errorMessage = null
+                                fallbackActivated = false,
+                                errorMessage = null,
+                                isBuffering = false,
+                                canRetryStream = false
                             )
                         }
-                        playUriInternal(padUri, "Рассветный аккорд", fadeInSec)
+                        playUriInternal(padUri, title.ifBlank { "Тихий фон (офлайн)" }, fadeInSec)
                     }
                 }
             }
@@ -330,6 +385,8 @@ class WorshipPlaybackService : MediaSessionService() {
 
     private fun playUriInternal(uri: String, title: String, fadeInSeconds: Int) {
         val exo = player ?: return
+        val isOnline = uri.startsWith("http", ignoreCase = true)
+        exo.repeatMode = if (isOnline) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
         val mediaItem = MediaItem.Builder()
             .setUri(uri.toUri())
             .setMediaMetadata(MediaMetadata.Builder().setTitle(title).build())

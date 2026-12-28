@@ -781,11 +781,21 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
             subtitle = item.subtitle,
             uri = item.url,
             volume = p.worshipVolume,
-            fadeInSeconds = 2, // Instant gentle start on manual tap (long fade-in is for alarm wakeup)
+            fadeInSeconds = 0, // Instant start on manual tap (long fade-in is strictly for alarm wakeup)
             fallbackUri = p.fallbackLocalUri,
             fallbackName = p.fallbackLocalName,
             playlist = playlist,
             startIndex = index
+        )
+    }
+
+    fun retryLastWorshipStream() {
+        val p = preferences.value
+        WorshipAudioController.retryLastStream(
+            context = app,
+            volume = p.worshipVolume,
+            fallbackUri = p.fallbackLocalUri,
+            fallbackName = p.fallbackLocalName
         )
     }
 
@@ -794,11 +804,11 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
         val isUk = p.uiLanguage == "uk"
         WorshipAudioController.playTrack(
             context = app,
-            title = if (isUk) "Світанковий акорд (офлайн)" else "Рассветный аккорд (офлайн)",
-            subtitle = if (isUk) "Тихий фон для молитви • без інтернету" else "Тихий фон для молитвы • без интернета",
+            title = if (isUk) "Тихий фон (офлайн)" else "Тихий фон (офлайн)",
+            subtitle = if (isUk) "Для молитви • без інтернету" else "Для молитвы • без интернета",
             uri = "",
             volume = p.worshipVolume,
-            fadeInSeconds = 2
+            fadeInSeconds = 0
         )
     }
 
@@ -810,7 +820,7 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
     fun playCurrentConfiguredWorship(useAlarmFade: Boolean = false) {
         val p = preferences.value
         val isUk = p.uiLanguage == "uk"
-        val effectiveFade = if (useAlarmFade) p.fadeInSeconds else 2
+        val effectiveFade = if (useAlarmFade) p.fadeInSeconds else 0
         when (p.musicMode) {
             WorshipMusicMode.LOCAL_FILE -> {
                 if (_localFolderTracks.value.isNotEmpty()) {
@@ -830,8 +840,8 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
                 } else if (p.localAudioUri.isNotBlank()) {
                     WorshipAudioController.playTrack(
                         app,
-                        p.localAudioName.ifBlank { if (isUk) "Локальний трек" else "Локальный трек" },
-                        if (isUk) "Файл із пристрою" else "Файл с устройства",
+                        p.localAudioName.ifBlank { if (isUk) "Моя пісня" else "Моя песня" },
+                        if (isUk) "Файл із телефона" else "Файл с телефона",
                         p.localAudioUri,
                         p.worshipVolume,
                         effectiveFade,
@@ -841,34 +851,28 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
                 } else if (p.fallbackLocalUri.isNotBlank()) {
                     WorshipAudioController.playTrack(
                         app,
-                        p.fallbackLocalName.ifBlank { if (isUk) "Резервний трек" else "Резервный трек" },
-                        if (isUk) "Резерв із пристрою" else "Резерв с устройства",
+                        p.fallbackLocalName.ifBlank { if (isUk) "Резервна пісня" else "Резервная песня" },
+                        if (isUk) "Файл із телефона" else "Файл с телефона",
                         p.fallbackLocalUri,
                         p.worshipVolume,
                         effectiveFade
                     )
                 } else {
-                    // Built-in synthesized sanctuary ambient chord pad (guaranteed offline audio)
                     WorshipAudioController.playTrack(
                         context = app,
-                        title = if (isUk) "Світанковий акорд (офлайн)" else "Рассветный аккорд (офлайн)",
-                        subtitle = if (isUk) "Тихий фон для молитви • без інтернету" else "Тихий фон для молитвы • без интернета",
+                        title = if (isUk) "Тихий фон (офлайн)" else "Тихий фон (офлайн)",
+                        subtitle = if (isUk) "Для молитви • без інтернету" else "Для молитвы • без интернета",
                         uri = "",
                         volume = p.worshipVolume,
                         fadeInSeconds = effectiveFade
                     )
-                    _statusMessage.value = if (isUk) {
-                        "Увімкнено вбудований офлайн-фон для молитви"
-                    } else {
-                        "Включён встроенный офлайн-фон для молитвы"
-                    }
                 }
             }
             WorshipMusicMode.SAVED_URL -> {
                 WorshipAudioController.playTrack(
                     app,
-                    p.savedStreamTitle.ifBlank { if (isUk) "Потік прославлення" else "Поток прославления" },
-                    if (isUk) "Збережене радіо" else "Сохранённый поток",
+                    p.savedStreamTitle.ifBlank { if (isUk) "Християнське радіо" else "Христианское радио" },
+                    if (isUk) "Прямий ефір" else "Прямой эфир",
                     p.savedStreamUrl,
                     p.worshipVolume,
                     effectiveFade,
@@ -914,12 +918,12 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
 
     fun playNextTrack() {
         val p = preferences.value
-        WorshipAudioController.playNext(app, p.worshipVolume, 2, p.fallbackLocalUri, p.fallbackLocalName)
+        WorshipAudioController.playNext(app, p.worshipVolume, 0, p.fallbackLocalUri, p.fallbackLocalName)
     }
 
     fun playPrevTrack() {
         val p = preferences.value
-        WorshipAudioController.playPrevious(app, p.worshipVolume, 2, p.fallbackLocalUri, p.fallbackLocalName)
+        WorshipAudioController.playPrevious(app, p.worshipVolume, 0, p.fallbackLocalUri, p.fallbackLocalName)
     }
 
     fun seekWorshipTo(positionMs: Long) = WorshipAudioController.seekTo(app, positionMs)

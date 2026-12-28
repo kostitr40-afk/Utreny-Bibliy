@@ -42,6 +42,8 @@ class MorningBibleApp : Application() {
             database.ensureSeeded(this@MorningBibleApp) { status ->
                 _seedingStatus.value = status
             }
+            // Pre-generate offline ambient pad once so first worship tap plays instantaneously
+            runCatching { com.example.audio.AmbientFallbackAudio.getOrCreate(this@MorningBibleApp) }
         }
     }
 }

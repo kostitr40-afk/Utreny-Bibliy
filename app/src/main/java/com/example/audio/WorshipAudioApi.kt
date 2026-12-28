@@ -32,27 +32,51 @@ object WorshipAudioApi {
 
     val curatedPresets: List<WorshipTrackItem> = listOf(
         WorshipTrackItem(
-            id = "preset_drone",
-            title = "Тихий инструментальный эмбиент",
-            subtitle = "SomaFM • Спокойный фон для молитвы",
-            url = "https://ice1.somafm.com/dronezone-128-mp3",
-            sourceType = "RADIO",
+            id = "preset_vera",
+            title = "Радио ВЕРА",
+            subtitle = "Православное радио • тихая музыка и слово",
+            url = "http://radiovera.hostingradio.ru:8007/radiovera_128",
+            sourceType = "РАДИО",
             isLiveStream = true
         ),
         WorshipTrackItem(
-            id = "preset_deep",
-            title = "Рассветное размышление (Instrumental)",
-            subtitle = "SomaFM • Мягкий атмосферный поток",
-            url = "https://ice1.somafm.com/deepspaceone-128-mp3",
-            sourceType = "RADIO",
+            id = "preset_radonezh",
+            title = "Радио «Радонеж»",
+            subtitle = "Духовные беседы и песнопения",
+            url = "http://icecast.radonezh.cdnvideo.ru:8000/rad128",
+            sourceType = "РАДИО",
             isLiveStream = true
         ),
         WorshipTrackItem(
-            id = "preset_ancient",
-            title = "Классический хор и орган",
-            subtitle = "SomaFM • Спокойное звучание",
-            url = "https://ice1.somafm.com/suburbsofgoa-128-mp3",
-            sourceType = "RADIO",
+            id = "preset_grad_petrov",
+            title = "Радио «Град Петров»",
+            subtitle = "Христианское радио • Санкт-Петербург",
+            url = "https://stream.grad-petrov.ru:8094/aac",
+            sourceType = "РАДИО",
+            isLiveStream = true
+        ),
+        WorshipTrackItem(
+            id = "preset_afr_music",
+            title = "Ancient Faith Music",
+            subtitle = "Православные хоры и литургические песнопения",
+            url = "https://ancientfaith.streamguys1.com/music",
+            sourceType = "ХОР",
+            isLiveStream = true
+        ),
+        WorshipTrackItem(
+            id = "preset_zradio_christian",
+            title = "ZRadio Christian Worship",
+            subtitle = "Современное христианское прославление",
+            url = "http://ice1.zradio.org:80/c/high.mp3",
+            sourceType = "ХВАЛА",
+            isLiveStream = true
+        ),
+        WorshipTrackItem(
+            id = "preset_afr_talk",
+            title = "Ancient Faith Talk",
+            subtitle = "Христианские проповеди и Писание (EN)",
+            url = "https://ancientfaith.streamguys1.com/talk",
+            sourceType = "СЛОВО",
             isLiveStream = true
         )
     )
@@ -65,58 +89,70 @@ object WorshipAudioApi {
     ): Result<List<WorshipTrackItem>> = withContext(Dispatchers.IO) {
         val results = mutableListOf<WorshipTrackItem>()
         val vocalTerm = when (vocalMode) {
-            WorshipVocalMode.INSTRUMENTAL -> "instrumental"
+            WorshipVocalMode.INSTRUMENTAL -> "christian instrumental"
             WorshipVocalMode.VOCAL -> "worship song"
-            WorshipVocalMode.ANY -> ""
+            WorshipVocalMode.ANY -> "christian worship"
         }
         val queryBase = listOf(keywords.trim(), style.trim(), vocalTerm)
             .filter { it.isNotBlank() }
             .joinToString(" ")
             .ifBlank { "christian worship" }
 
-        // 1. Try Radio Browser live Christian/worship stations
-        runCatching {
-            val tag = if (vocalMode == WorshipVocalMode.INSTRUMENTAL) "ambient" else "christian"
-            val encTag = URLEncoder.encode(tag, "UTF-8")
-            val radioUrl =
-                "https://de1.api.radio-browser.info/json/stations/bytag/$encTag?limit=10&hidebroken=true&order=votes&reverse=true"
-            val req = Request.Builder()
-                .url(radioUrl)
-                .header("User-Agent", "MorningBibleAndroid/1.0")
-                .build()
-            client.newCall(req).execute().use { resp ->
-                if (resp.isSuccessful) {
-                    val body = resp.body?.string().orEmpty()
-                    val arr = JSONArray(body)
-                    for (i in 0 until arr.length()) {
-                        val st = arr.getJSONObject(i)
-                        val streamUrl = st.optString("url_resolved", "").ifBlank { st.optString("url", "") }
-                        val name = st.optString("name", "").trim()
-                        val country = st.optString("country", "").trim()
-                        val tags = st.optString("tags", "").take(42)
-                        if (streamUrl.startsWith("http") && name.isNotBlank()) {
-                            results.add(
-                                WorshipTrackItem(
-                                    id = "radio_${st.optString("stationuuid", i.toString())}",
-                                    title = name,
-                                    subtitle = listOfNotNull(
-                                        country.takeIf { it.isNotBlank() },
-                                        tags.takeIf { it.isNotBlank() }
-                                    ).joinToString(" • ").ifBlank { "Интернет-радио" },
-                                    url = streamUrl,
-                                    sourceType = "RADIO",
-                                    isLiveStream = true
+        // 1. Query Radio Browser strictly with Christian / Orthodox / Worship tags
+        val radioTags = when {
+            style.equals("choir", ignoreCase = true) -> listOf("orthodox", "christian")
+            language == "ru" -> listOf("christian", "orthodox", "worship")
+            vocalMode == WorshipVocalMode.INSTRUMENTAL -> listOf("worship", "christian")
+            else -> listOf("worship", "christian", "gospel")
+        }
+        for (tag in radioTags) {
+            runCatching {
+                val encTag = URLEncoder.encode(tag, "UTF-8")
+                val radioUrl =
+                    "https://de1.api.radio-browser.info/json/stations/bytag/$encTag?limit=8&hidebroken=true&order=votes&reverse=true"
+                val req = Request.Builder()
+                    .url(radioUrl)
+                    .header("User-Agent", "MorningBibleAndroid/1.0")
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val body = resp.body?.string().orEmpty()
+                        val arr = JSONArray(body)
+                        for (i in 0 until arr.length()) {
+                            val st = arr.getJSONObject(i)
+                            val streamUrl = st.optString("url_resolved", "").ifBlank { st.optString("url", "") }
+                            val name = st.optString("name", "").trim()
+                            val country = st.optString("country", "").trim()
+                            val tags = st.optString("tags", "").take(42)
+                            if (streamUrl.startsWith("http") && name.isNotBlank()) {
+                                results.add(
+                                    WorshipTrackItem(
+                                        id = "radio_${st.optString("stationuuid", i.toString())}",
+                                        title = name,
+                                        subtitle = listOfNotNull(
+                                            country.takeIf { it.isNotBlank() },
+                                            tags.takeIf { it.isNotBlank() }
+                                        ).joinToString(" • ").ifBlank { "Христианское радио" },
+                                        url = streamUrl,
+                                        sourceType = "РАДИО",
+                                        isLiveStream = true
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
                 }
             }
+            if (results.size >= 12) break
         }
 
         // 2. Try iTunes Search API for worship/ambient previews matching user keywords & language
         runCatching {
-            val langSuffix = if (language == "ru") " прославление" else ""
+            val langSuffix = when (language) {
+                "ru" -> " прославление"
+                "uk" -> " християнська"
+                else -> ""
+            }
             val encodedTerm = URLEncoder.encode("$queryBase$langSuffix".trim(), "UTF-8")
             val url = "https://itunes.apple.com/search?media=music&entity=song&limit=10&term=$encodedTerm"
             val req = Request.Builder()

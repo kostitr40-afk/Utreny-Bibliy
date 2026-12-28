@@ -41,7 +41,7 @@ object EthiopianCanonCatalog {
         CanonBookSpec(16, "ENO", "1 Книга Еноха", "1 Enoch", "OLD", "Расширенный эфиопский", 108, isExtendedCanon = true),
         CanonBookSpec(17, "EZR", "1 Ездры (Ездра)", "Ezra", "OLD", "Исторические", 10),
         CanonBookSpec(18, "NEH", "Неемия", "Nehemiah", "OLD", "Исторические", 13),
-        CanonBookSpec(19, "1ES", "3 Ездры (Ездра Сутуэль)", "Ezra Sutuel (2 Esdras)", "OLD", "Расширенный эфиопский", 13, isExtendedCanon = true),
+        CanonBookSpec(19, "1ES", "3 Ездры (Ездра Сутуэль)", "Ezra Sutuel (2 Esdras)", "OLD", "Расширенный эфиопский", 16, isExtendedCanon = true),
         CanonBookSpec(20, "TOB", "Товит", "Tobit", "OLD", "Второканон", 14, isExtendedCanon = true),
         CanonBookSpec(21, "JDT", "Иудифь", "Judith", "OLD", "Второканон", 16, isExtendedCanon = true),
         CanonBookSpec(22, "EST", "Есфирь", "Esther", "OLD", "Исторические", 10),
@@ -113,7 +113,20 @@ object EthiopianCanonCatalog {
         CanonBookSpec(78, "CV1", "1 Книга Завета (Масхафэ Кидан I)", "1 Book of the Covenant", "NEW", "Расширенный эфиопский", 60, isExtendedCanon = true),
         CanonBookSpec(79, "CV2", "2 Книга Завета (Масхафэ Кидан II)", "2 Book of the Covenant", "NEW", "Расширенный эфиопский", 1, isExtendedCanon = true),
         CanonBookSpec(80, "CLE", "Климент (Келементос)", "Ethiopic Clement", "NEW", "Расширенный эфиопский", 7, isExtendedCanon = true),
-        CanonBookSpec(81, "DID", "Дидаскалия (Дидисклия)", "Ethiopic Didascalia", "NEW", "Расширенный эфиопский", 43, isExtendedCanon = true)
+        CanonBookSpec(81, "DID", "Дидаскалия (Дидисклия)", "Ethiopic Didascalia", "NEW", "Расширенный эфиопский", 43, isExtendedCanon = true),
+        // === Дополнительные книги синодального/полного православного канона (82..93) ===
+        CanonBookSpec(82, "NAM", "Наум", "Nahum", "OLD", "Пророки", 3),
+        CanonBookSpec(83, "HAB", "Аввакум", "Habakkuk", "OLD", "Пророки", 3),
+        CanonBookSpec(84, "ZEP", "Софония", "Zephaniah", "OLD", "Пророки", 3),
+        CanonBookSpec(85, "HAG", "Аггей", "Haggai", "OLD", "Пророки", 2),
+        CanonBookSpec(86, "ZEC", "Захария", "Zechariah", "OLD", "Пророки", 14),
+        CanonBookSpec(87, "MAL", "Малахия", "Malachi", "OLD", "Пророки", 4),
+        CanonBookSpec(88, "MAN", "Молитва Манассии", "Prayer of Manasses", "OLD", "Второканон", 1, isExtendedCanon = true),
+        CanonBookSpec(89, "LJE", "Послание Иеремии", "Epistle of Jeremiah", "OLD", "Второканон", 1, isExtendedCanon = true),
+        CanonBookSpec(90, "2ES", "2 Ездры", "1 Esdras (2 Esdras)", "OLD", "Второканон", 9, isExtendedCanon = true),
+        CanonBookSpec(91, "1MA", "1 Маккавейская", "1 Maccabees", "OLD", "Второканон", 16, isExtendedCanon = true),
+        CanonBookSpec(92, "2MA", "2 Маккавейская", "2 Maccabees", "OLD", "Второканон", 15, isExtendedCanon = true),
+        CanonBookSpec(93, "3MA", "3 Маккавейская", "3 Maccabees", "OLD", "Второканон", 7, isExtendedCanon = true)
     )
 
     private val codeMap: Map<String, Int> = allBooks.associate { it.code.uppercase() to it.number } + mapOf(
@@ -140,13 +153,43 @@ object EthiopianCanonCatalog {
         "MEQ3" to 46,
         "1MEC" to 44,
         "2MEC" to 45,
-        "3MEC" to 46
+        "3MEC" to 46,
+        "NAH" to 82,
+        "EPJ" to 89,
+        "PRMAN" to 88
+    )
+
+    private val namesUk: Map<Int, String> = mapOf(
+        1 to "Буття", 2 to "Вихід", 3 to "Левит", 4 to "Числа", 5 to "Повторення Закону",
+        6 to "Ісуса Навина", 7 to "Суддів", 8 to "Рут", 9 to "1 Самуїлова (1 Царств)", 10 to "2 Самуїлова (2 Царств)",
+        11 to "1 Царів (3 Царств)", 12 to "2 Царів (4 Царств)", 13 to "1 Хронік", 14 to "2 Хронік",
+        17 to "Ездри", 18 to "Неємії", 22 to "Естер", 23 to "Псалми", 24 to "Приповісті",
+        27 to "Еклезіяст", 28 to "Пісня над піснями", 30 to "Йова", 31 to "Ісаї", 32 to "Єремії",
+        33 to "Плач Єремії", 36 to "Єзекіїля", 37 to "Даниїла", 38 to "Осії", 39 to "Амоса",
+        40 to "Михея", 41 to "Йоїля", 42 to "Авдія", 43 to "Йони",
+        47 to "Від Матвія", 48 to "Від Марка", 49 to "Від Луки", 50 to "Від Івана",
+        51 to "Дії Апостолів", 52 to "До Римлян", 53 to "1 до Коринтян", 54 to "2 до Коринтян",
+        55 to "До Галатів", 56 to "До Ефесян", 57 to "До Филип'ян", 58 to "До Колосян",
+        59 to "1 до Солунян", 60 to "2 до Солунян", 61 to "1 до Тимофія", 62 to "2 до Тимофія",
+        63 to "До Тита", 64 to "До Филимона", 65 to "До Євреїв", 66 to "1 Петра",
+        67 to "2 Петра", 68 to "1 Івана", 69 to "2 Івана", 70 to "3 Івана",
+        71 to "Якова", 72 to "Юди", 73 to "Об'явлення Івана",
+        82 to "Наума", 83 to "Авакума", 84 to "Софонії", 85 to "Аггея", 86 to "Захарії", 87 to "Малахії"
     )
 
     fun bookNumberForCode(code: String): Int? = codeMap[code.trim().uppercase()]
 
     fun bookByNumber(number: Int): CanonBookSpec =
         allBooks.firstOrNull { it.number == number } ?: allBooks.first { it.number == 23 }
+
+    fun displayName(bookNumber: Int, language: String, fallback: String? = null): String {
+        val spec = bookByNumber(bookNumber)
+        return when {
+            language.equals("uk", ignoreCase = true) -> namesUk[bookNumber] ?: fallback ?: spec.nameRu
+            language.equals("en", ignoreCase = true) -> spec.nameEn
+            else -> fallback ?: spec.nameRu
+        }
+    }
 
     fun toEntities(translationId: String): List<BibleBookEntity> =
         allBooks.map { spec ->

@@ -19,6 +19,7 @@ private val Context.morningBibleDataStore: DataStore<Preferences> by preferences
 class AppPreferencesRepository(private val context: Context) {
 
     private object Keys {
+        val UI_LANGUAGE = stringPreferencesKey("ui_language")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val NEON_INTENSITY = floatPreferencesKey("neon_intensity")
         val READING_NEON_DIMMER = floatPreferencesKey("reading_neon_dimmer")
@@ -93,6 +94,7 @@ class AppPreferencesRepository(private val context: Context) {
         val blocks = parseBlocks(p[Keys.MORNING_BLOCKS_ORDER]) ?: defaultPrefs.morningBlocks
 
         AppPreferences(
+            uiLanguage = p[Keys.UI_LANGUAGE] ?: defaultPrefs.uiLanguage,
             themeMode = theme,
             neonIntensity = (p[Keys.NEON_INTENSITY] ?: defaultPrefs.neonIntensity).coerceIn(0f, 1f),
             readingNeonDimmer = (p[Keys.READING_NEON_DIMMER] ?: defaultPrefs.readingNeonDimmer).coerceIn(0f, 1f),
@@ -141,6 +143,16 @@ class AppPreferencesRepository(private val context: Context) {
             morningPrayerText = p[Keys.MORNING_PRAYER_TEXT] ?: defaultPrefs.morningPrayerText,
             morningBlocks = blocks
         )
+    }
+
+    suspend fun setUiLanguage(lang: String) {
+        val clean = if (lang.equals("uk", ignoreCase = true)) "uk" else "ru"
+        context.morningBibleDataStore.edit { it[Keys.UI_LANGUAGE] = clean }
+        // Mirror to lightweight SharedPreferences so the home screen widget reads it instantaneously
+        context.getSharedPreferences("morning_bible_widget_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("ui_language", clean)
+            .apply()
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {

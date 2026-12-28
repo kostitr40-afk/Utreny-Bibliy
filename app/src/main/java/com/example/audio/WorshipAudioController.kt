@@ -22,6 +22,9 @@ data class WorshipPlayerState(
     val fallbackActivated: Boolean = false,
     val sleepTimerRemainingSec: Int = 0,
     val isDucked: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val isLiveStream: Boolean = false,
     val errorMessage: String? = null,
     val playlist: List<WorshipTrackItem> = emptyList(),
     val currentIndex: Int = 0
@@ -65,21 +68,21 @@ object WorshipAudioController {
         if (playlist.isNotEmpty()) {
             _state.update { it.copy(playlist = playlist, currentIndex = startIndex.coerceIn(0, playlist.lastIndex)) }
         }
-        ContextCompat.startForegroundService(context, intent)
+        runCatching { ContextCompat.startForegroundService(context, intent) }
     }
 
     fun togglePlayPause(context: Context) {
         val intent = Intent(context, WorshipPlaybackService::class.java).apply {
             action = WorshipPlaybackService.ACTION_TOGGLE_PLAY
         }
-        context.startService(intent)
+        runCatching { context.startService(intent) }
     }
 
     fun stop(context: Context) {
         val intent = Intent(context, WorshipPlaybackService::class.java).apply {
             action = WorshipPlaybackService.ACTION_STOP
         }
-        context.startService(intent)
+        runCatching { context.startService(intent) }
     }
 
     fun setVolume(context: Context, volume: Float) {
@@ -89,7 +92,7 @@ object WorshipAudioController {
             action = WorshipPlaybackService.ACTION_SET_VOLUME
             putExtra(WorshipPlaybackService.EXTRA_VOLUME, clamped)
         }
-        context.startService(intent)
+        runCatching { context.startService(intent) }
     }
 
     fun setDucking(context: Context, ducked: Boolean) {
@@ -108,7 +111,24 @@ object WorshipAudioController {
             action = WorshipPlaybackService.ACTION_SET_SLEEP_TIMER
             putExtra(WorshipPlaybackService.EXTRA_SLEEP_MIN, minutes)
         }
-        context.startService(intent)
+        runCatching { context.startService(intent) }
+    }
+
+    fun seekTo(context: Context, positionMs: Long) {
+        val safePos = positionMs.coerceAtLeast(0L)
+        _state.update { it.copy(positionMs = safePos) }
+        val intent = Intent(context, WorshipPlaybackService::class.java).apply {
+            action = WorshipPlaybackService.ACTION_SEEK_TO
+            putExtra(WorshipPlaybackService.EXTRA_SEEK_MS, safePos)
+        }
+        runCatching { context.startService(intent) }
+    }
+
+    fun seekBy(context: Context, deltaMs: Long) {
+        val s = _state.value
+        val maxDur = if (s.durationMs > 0L) s.durationMs else Long.MAX_VALUE
+        val target = (s.positionMs + deltaMs).coerceIn(0L, maxDur)
+        seekTo(context, target)
     }
 
     fun playNext(context: Context, volume: Float, fadeInSeconds: Int, fallbackUri: String, fallbackName: String) {

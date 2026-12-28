@@ -120,6 +120,26 @@ interface BibleDao {
         verses.chunked(500).forEach { chunk -> insertVerses(chunk) }
     }
 
+    @Transaction
+    suspend fun resetTranslationShell(
+        translation: BibleTranslationEntity,
+        books: List<BibleBookEntity>
+    ) {
+        deleteVersesForTranslation(translation.id)
+        deleteBooksForTranslation(translation.id)
+        insertTranslation(translation)
+        insertBooks(books)
+    }
+
+    @Query("UPDATE bible_translations SET bookCount = :bookCount, verseCount = :verseCount WHERE id = :id")
+    suspend fun updateTranslationStats(id: String, bookCount: Int, verseCount: Int)
+
+    @Query("SELECT DISTINCT bookNumber FROM bible_verses WHERE translationId = :translationId")
+    fun observeBookNumbersWithText(translationId: String): Flow<List<Int>>
+
+    @Query("SELECT bookNumber, MAX(chapter) AS maxChapter FROM bible_verses WHERE translationId = :translationId GROUP BY bookNumber")
+    fun observeLoadedMaxChapters(translationId: String): Flow<List<BookLoadedChapterInfo>>
+
     // Bookmarks
     @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC")
     fun observeBookmarks(): Flow<List<BookmarkEntity>>
@@ -212,4 +232,33 @@ interface BibleDao {
 
     @Query("DELETE FROM morning_check_ins WHERE dateKey = :dateKey")
     suspend fun deleteMorningCheckIn(dateKey: String)
+
+    // Per-Chapter Reading Progress
+    @Query("SELECT * FROM read_chapters")
+    fun observeAllReadChapters(): Flow<List<ReadChapterEntity>>
+
+    @Query("SELECT chapter FROM read_chapters WHERE bookNumber = :bookNumber ORDER BY chapter ASC")
+    fun observeReadChaptersForBook(bookNumber: Int): Flow<List<Int>>
+
+    @Query("SELECT bookNumber, COUNT(*) AS readCount FROM read_chapters GROUP BY bookNumber")
+    fun observeReadCountsByBook(): Flow<List<BookReadCount>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun markChapterRead(entity: ReadChapterEntity)
+
+    @Query("DELETE FROM read_chapters WHERE bookNumber = :bookNumber AND chapter = :chapter")
+    suspend fun unmarkChapterRead(bookNumber: Int, chapter: Int)
+
+    // Daily Bible Reading Plans
+    @Query("SELECT * FROM reading_plan_progress")
+    fun observeAllPlanProgress(): Flow<List<ReadingPlanProgressEntity>>
+
+    @Query("SELECT * FROM reading_plan_progress WHERE planId = :planId LIMIT 1")
+    suspend fun getPlanProgress(planId: String): ReadingPlanProgressEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPlanProgress(progress: ReadingPlanProgressEntity)
+
+    @Query("UPDATE reading_plan_progress SET isActive = CASE WHEN planId = :activePlanId THEN 1 ELSE 0 END")
+    suspend fun setActivePlan(activePlanId: String)
 }

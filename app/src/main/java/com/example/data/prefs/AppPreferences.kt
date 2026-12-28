@@ -43,6 +43,7 @@ data class ReadingPosition(
 )
 
 data class AppPreferences(
+    val uiLanguage: String = "ru",
     val themeMode: ThemeMode = ThemeMode.DARK,
     val neonIntensity: Float = 0.78f,
     val readingNeonDimmer: Float = 0.35f,
@@ -79,8 +80,8 @@ data class AppPreferences(
     val localFolderName: String = "",
     val fallbackLocalUri: String = "",
     val fallbackLocalName: String = "",
-    val savedStreamUrl: String = "https://ice1.somafm.com/dronezone-128-mp3",
-    val savedStreamTitle: String = "Тихий инструментальный поток",
+    val savedStreamUrl: String = "http://radiovera.hostingradio.ru:8007/radiovera_128",
+    val savedStreamTitle: String = "Радио ВЕРА",
     val searchKeywords: String = "christian worship ambient prayer",
     val searchLanguage: String = "ru",
     val searchStyle: String = "ambient",

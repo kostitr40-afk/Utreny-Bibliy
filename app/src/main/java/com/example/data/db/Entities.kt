@@ -152,3 +152,37 @@ data class VerseSearchResult(
     val verse: Int,
     val text: String
 )
+
+data class BookLoadedChapterInfo(
+    val bookNumber: Int,
+    val maxChapter: Int
+)
+
+@Entity(
+    tableName = "read_chapters",
+    primaryKeys = ["bookNumber", "chapter"]
+)
+data class ReadChapterEntity(
+    val bookNumber: Int,
+    val chapter: Int,
+    val readAt: Long = System.currentTimeMillis()
+)
+
+data class BookReadCount(
+    val bookNumber: Int,
+    val readCount: Int
+)
+
+@Entity(tableName = "reading_plan_progress")
+data class ReadingPlanProgressEntity(
+    @PrimaryKey val planId: String,
+    val currentDay: Int = 1,
+    val completedDaysCsv: String = "",
+    val startedAt: Long = System.currentTimeMillis(),
+    val isActive: Boolean = false
+) {
+    fun completedDaysSet(): Set<Int> {
+        if (completedDaysCsv.isBlank()) return emptySet()
+        return completedDaysCsv.split(",").mapNotNull { it.toIntOrNull() }.toSet()
+    }
+}

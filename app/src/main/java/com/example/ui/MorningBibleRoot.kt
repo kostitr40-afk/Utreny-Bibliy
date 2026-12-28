@@ -50,10 +50,13 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.UiStrings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -110,6 +113,12 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
     val currentStreak by viewModel.currentStreak.collectAsStateWithLifecycle()
     val bestStreak by viewModel.bestStreak.collectAsStateWithLifecycle()
     val last7Days by viewModel.last7Days.collectAsStateWithLifecycle()
+    val seedingStatus by viewModel.seedingStatus.collectAsStateWithLifecycle()
+    val loadedBookChapters by viewModel.loadedBookChapters.collectAsStateWithLifecycle()
+    val activeLanguage by viewModel.activeLanguage.collectAsStateWithLifecycle()
+    val readChaptersSet by viewModel.readChaptersSet.collectAsStateWithLifecycle()
+    val readCountsByBook by viewModel.readCountsByBook.collectAsStateWithLifecycle()
+    val planProgressList by viewModel.planProgressList.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(statusMessage) {
@@ -132,63 +141,68 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
         prefs.neonIntensity
     }
 
-    MorningBibleTheme(themeMode = prefs.themeMode, neonIntensity = effectiveNeon) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val useRail = maxWidth >= 700.dp
+    val appStrings = remember(prefs.uiLanguage) { UiStrings.forLang(prefs.uiLanguage) }
 
-            Scaffold(
-                contentWindowInsets = WindowInsets.safeDrawing,
-                containerColor = MaterialTheme.colorScheme.background,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                bottomBar = {
-                    if (!useRail) {
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            windowInsets = WindowInsets.navigationBars
-                        ) {
-                            AppTab.entries.forEach { item ->
-                                val selected = tab == item
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { viewModel.selectTab(item) },
-                                    modifier = Modifier.testTag("nav_${item.name.lowercase()}"),
-                                    icon = {
-                                        Icon(
-                                            imageVector = tabIcon(item, selected),
-                                            contentDescription = item.label
+    CompositionLocalProvider(LocalAppStrings provides appStrings) {
+        MorningBibleTheme(themeMode = prefs.themeMode, neonIntensity = effectiveNeon) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val useRail = maxWidth >= 700.dp
+
+                Scaffold(
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    containerColor = MaterialTheme.colorScheme.background,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    bottomBar = {
+                        if (!useRail) {
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                windowInsets = WindowInsets.navigationBars
+                            ) {
+                                AppTab.entries.forEach { item ->
+                                    val selected = tab == item
+                                    val tabLabel = localizedTabLabel(item, appStrings)
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { viewModel.selectTab(item) },
+                                        modifier = Modifier.testTag("nav_${item.name.lowercase()}"),
+                                        icon = {
+                                            Icon(
+                                                imageVector = tabIcon(item, selected),
+                                                contentDescription = tabLabel
+                                            )
+                                        },
+                                        label = { Text(tabLabel, maxLines = 1) },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
                                         )
-                                    },
-                                    label = { Text(item.label, maxLines = 1) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
                                     )
-                                )
+                                }
                             }
                         }
                     }
-                }
-            ) { innerPadding ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                ) {
-                    if (useRail) {
-                        NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-                            Spacer(Modifier.height(12.dp))
-                            AppTab.entries.forEach { item ->
-                                val selected = tab == item
-                                NavigationRailItem(
-                                    selected = selected,
-                                    onClick = { viewModel.selectTab(item) },
-                                    icon = { Icon(tabIcon(item, selected), contentDescription = item.label) },
-                                    label = { Text(item.label) }
-                                )
+                ) { innerPadding ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                    ) {
+                        if (useRail) {
+                            NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                                Spacer(Modifier.height(12.dp))
+                                AppTab.entries.forEach { item ->
+                                    val selected = tab == item
+                                    val tabLabel = localizedTabLabel(item, appStrings)
+                                    NavigationRailItem(
+                                        selected = selected,
+                                        onClick = { viewModel.selectTab(item) },
+                                        icon = { Icon(tabIcon(item, selected), contentDescription = tabLabel) },
+                                        label = { Text(tabLabel) }
+                                    )
+                                }
                             }
                         }
-                    }
 
                     Box(
                         modifier = Modifier.weight(1f).fillMaxSize(),
@@ -207,6 +221,10 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                                 last7Days = last7Days,
                                 completedDateKeys = completedDateKeys,
                                 isTodayCompleted = isTodayCompleted,
+                                planProgressList = planProgressList,
+                                activeBibleLanguage = activeLanguage,
+                                onActivateReadingPlan = viewModel::activateReadingPlan,
+                                onTogglePlanDayComplete = viewModel::togglePlanDayCompleted,
                                 dailyPromise = promise,
                                 goldenVerse = golden,
                                 promiseNote = promiseNote,
@@ -223,11 +241,13 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                                 onSavePrayerText = viewModel::setMorningPrayerText,
                                 onShare = viewModel::shareText,
                                 onPlayPauseWorship = viewModel::togglePlayPause,
-                                onStartWorship = viewModel::playCurrentConfiguredWorship,
+                                onStartWorship = { viewModel.playCurrentConfiguredWorship(useAlarmFade = false) },
+                                onPlayOfflinePad = viewModel::playInstantOfflinePad,
+                                onPlayQuickRadio = viewModel::playQuickRadioPreset,
                                 onOpenMusicTab = { viewModel.selectTab(AppTab.MUSIC) },
                                 onOpenAlarmTab = { viewModel.selectTab(AppTab.ALARM) },
                                 onTestMorningWakeup = {
-                                    viewModel.playCurrentConfiguredWorship()
+                                    viewModel.playCurrentConfiguredWorship(useAlarmFade = true)
                                     viewModel.triggerMorningWakeupOverlay("Утренняя молитва", autoOpenBible = true)
                                 },
                                 modifier = contentModifier
@@ -239,6 +259,11 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                                 books = books,
                                 verses = verses,
                                 availableChapters = chapters,
+                                loadedBookChapters = loadedBookChapters,
+                                readChaptersSet = readChaptersSet,
+                                readCountsByBook = readCountsByBook,
+                                onToggleChapterRead = viewModel::toggleChapterRead,
+                                activeLanguage = activeLanguage,
                                 translations = translations,
                                 bookmarks = bookmarks,
                                 history = history,
@@ -291,6 +316,8 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                                 onStop = viewModel::stopMusic,
                                 onPlayNext = viewModel::playNextTrack,
                                 onPlayPrev = viewModel::playPrevTrack,
+                                onSeekTo = viewModel::seekWorshipTo,
+                                onSeekBy = viewModel::seekWorshipBy,
                                 onSetVolume = viewModel::setWorshipVolume,
                                 onSetFadeInSeconds = viewModel::setFadeInSeconds,
                                 onSetSleepTimerMinutes = viewModel::setSleepTimerMinutes,
@@ -308,6 +335,7 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                             AppTab.SETTINGS -> SettingsScreen(
                                 preferences = prefs,
                                 translations = translations,
+                                onSetUiLanguage = viewModel::setUiLanguage,
                                 onSetThemeMode = viewModel::setThemeMode,
                                 onSetNeonIntensity = viewModel::setNeonIntensity,
                                 onSetReadingNeonDimmer = viewModel::setReadingNeonDimmer,
@@ -422,8 +450,65 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                     }
                 }
             }
+
+            // === One-time Free Offline Bible Unpacking Overlay ===
+            AnimatedVisibility(
+                visible = seedingStatus != null,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                val tokens = LocalSacredNeon.current
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xFF0A0516),
+                                    Color(0xFF190B32),
+                                    Color(0xFF0A0516)
+                                )
+                            )
+                        )
+                        .padding(28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        ChristianDawnCrossArt(size = 108.dp, animate = true)
+                        Text(
+                            text = "Библия утром",
+                            style = MaterialTheme.typography.displaySmall.copy(fontFamily = LoraFontFamily),
+                            color = tokens.sacredGold
+                        )
+                        Text(
+                            text = seedingStatus ?: "Подготовка полной Библии...",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color(0xFFF3EBFF),
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "Один раз распаковываем полную русскую и українську Біблію прямо в телефон. Бесплатно и без интернета.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFCBB8EE),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
         }
     }
+    }
+}
+
+private fun localizedTabLabel(tab: AppTab, s: com.example.ui.i18n.AppStrings): String = when (tab) {
+    AppTab.MORNING -> s.tabMorning
+    AppTab.BIBLE -> s.tabBible
+    AppTab.MUSIC -> s.tabMusic
+    AppTab.ALARM -> s.tabAlarm
+    AppTab.SETTINGS -> s.tabSettings
 }
 
 private fun tabIcon(tab: AppTab, selected: Boolean) = when (tab) {

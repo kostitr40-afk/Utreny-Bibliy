@@ -26,4 +26,5 @@
     <string name="cd_delete_alarm">Удалить расписание</string>
     <string name="cd_move_up">Переместить выше</string>
     <string name="cd_move_down">Переместить ниже</string>
+    <string name="widget_daily_verse_desc">Офлайн-виджет со стихом дня (Библия утром)</string>
 </resources>

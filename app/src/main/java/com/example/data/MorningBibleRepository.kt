@@ -22,6 +22,8 @@ class MorningBibleRepository(private val dao: BibleDao) {
         dao.observeChapterVerses(translationId, bookNumber, chapter)
     fun observeAvailableChapters(translationId: String, bookNumber: Int): Flow<List<Int>> =
         dao.observeAvailableChapters(translationId, bookNumber)
+    fun observeLoadedMaxChapters(translationId: String): Flow<List<com.example.data.db.BookLoadedChapterInfo>> =
+        dao.observeLoadedMaxChapters(translationId)
 
     fun observeBookmarks(): Flow<List<BookmarkEntity>> = dao.observeBookmarks()
     fun observeHistory(): Flow<List<ReadingHistoryEntity>> = dao.observeHistory()
@@ -141,5 +143,62 @@ class MorningBibleRepository(private val dao: BibleDao) {
 
     suspend fun unmarkMorningComplete(dateKey: String) {
         dao.deleteMorningCheckIn(dateKey)
+    }
+
+    // Per-Chapter Reading Progress
+    fun observeAllReadChapters(): Flow<List<com.example.data.db.ReadChapterEntity>> =
+        dao.observeAllReadChapters()
+
+    fun observeReadCountsByBook(): Flow<List<com.example.data.db.BookReadCount>> =
+        dao.observeReadCountsByBook()
+
+    suspend fun toggleChapterRead(bookNumber: Int, chapter: Int, isCurrentlyRead: Boolean) {
+        if (isCurrentlyRead) {
+            dao.unmarkChapterRead(bookNumber, chapter)
+        } else {
+            dao.markChapterRead(com.example.data.db.ReadChapterEntity(bookNumber, chapter))
+        }
+    }
+
+    suspend fun markChapterRead(bookNumber: Int, chapter: Int) {
+        dao.markChapterRead(com.example.data.db.ReadChapterEntity(bookNumber, chapter))
+    }
+
+    // Daily Bible Reading Plans
+    fun observeAllPlanProgress(): Flow<List<com.example.data.db.ReadingPlanProgressEntity>> =
+        dao.observeAllPlanProgress()
+
+    suspend fun activateReadingPlan(planId: String) {
+        val existing = dao.getPlanProgress(planId)
+        if (existing == null) {
+            dao.upsertPlanProgress(
+                com.example.data.db.ReadingPlanProgressEntity(
+                    planId = planId,
+                    currentDay = 1,
+                    completedDaysCsv = "",
+                    startedAt = System.currentTimeMillis(),
+                    isActive = true
+                )
+            )
+        }
+        dao.setActivePlan(planId)
+    }
+
+    suspend fun togglePlanDayCompleted(planId: String, dayNumber: Int, totalDays: Int) {
+        val existing = dao.getPlanProgress(planId)
+            ?: com.example.data.db.ReadingPlanProgressEntity(planId = planId, currentDay = dayNumber, isActive = true)
+        val set = existing.completedDaysSet().toMutableSet()
+        if (dayNumber in set) {
+            set.remove(dayNumber)
+        } else {
+            set.add(dayNumber)
+        }
+        val nextUncompleted = (1..totalDays).firstOrNull { it !in set } ?: totalDays
+        dao.upsertPlanProgress(
+            existing.copy(
+                currentDay = nextUncompleted,
+                completedDaysCsv = set.sorted().joinToString(",")
+            )
+        )
     }
 }

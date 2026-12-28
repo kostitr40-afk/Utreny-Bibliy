@@ -70,11 +70,14 @@ import com.example.data.db.GoldenVerseEntity
 import com.example.data.db.PersonalNoteEntity
 import com.example.data.prefs.AppPreferences
 import com.example.data.prefs.MorningBlockType
+import com.example.data.db.ReadingPlanProgressEntity
 import com.example.ui.components.ChristianCrossDivider
 import com.example.ui.components.ChristianDawnCrossArt
 import com.example.ui.components.MorningStreakCalendarCard
+import com.example.ui.components.ReadingPlanCard
 import com.example.ui.components.SacredNeonCard
 import com.example.ui.components.SacredPillBadge
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalSacredNeon
 import com.example.ui.theme.LoraFontFamily
 import java.text.SimpleDateFormat
@@ -93,6 +96,10 @@ fun MorningHomeScreen(
     last7Days: List<DayStreakCell>,
     completedDateKeys: Set<String>,
     isTodayCompleted: Boolean,
+    planProgressList: List<ReadingPlanProgressEntity>,
+    activeBibleLanguage: String,
+    onActivateReadingPlan: (String) -> Unit,
+    onTogglePlanDayComplete: (planId: String, dayNumber: Int, totalDays: Int) -> Unit,
     dailyPromise: DailyPromiseEntity?,
     goldenVerse: GoldenVerseEntity?,
     promiseNote: PersonalNoteEntity?,
@@ -110,15 +117,18 @@ fun MorningHomeScreen(
     onShare: (String, String) -> Unit,
     onPlayPauseWorship: () -> Unit,
     onStartWorship: () -> Unit,
+    onPlayOfflinePad: () -> Unit,
+    onPlayQuickRadio: () -> Unit,
     onOpenMusicTab: () -> Unit,
     onOpenAlarmTab: () -> Unit,
     onTestMorningWakeup: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalSacredNeon.current
+    val s = LocalAppStrings.current
     val nextAlarm = remember(alarms) { alarms.firstOrNull { it.enabled } }
-    val dateString = remember {
-        SimpleDateFormat("EEEE, d MMMM", Locale.forLanguageTag("ru")).format(Date())
+    val dateString = remember(s.langCode) {
+        SimpleDateFormat("EEEE, d MMMM", Locale.forLanguageTag(s.langCode)).format(Date())
             .replaceFirstChar { it.uppercaseChar() }
     }
 
@@ -153,12 +163,12 @@ fun MorningHomeScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         SacredPillBadge(
-                            text = "День $dayOfYear / 366",
+                            text = "${s.heroDayPrefix} $dayOfYear / 366",
                             accentColor = tokens.sacredGold
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "Слава Богу\nза новое утро",
+                            text = s.heroGreeting,
                             style = MaterialTheme.typography.displaySmall.copy(
                                 fontFamily = LoraFontFamily,
                                 lineHeight = 31.sp
@@ -185,7 +195,7 @@ fun MorningHomeScreen(
                                         AlarmScheduler.formatDaysMask(nextAlarm.daysMask)
                                     )
                                 } else {
-                                    "Настроить будильник"
+                                    s.setupAlarm
                                 },
                                 onClick = onOpenAlarmTab
                             )
@@ -207,6 +217,19 @@ fun MorningHomeScreen(
                 completedDateKeys = completedDateKeys,
                 isTodayCompleted = isTodayCompleted,
                 onToggleTodayComplete = onToggleTodayComplete
+            )
+        }
+
+        // === Daily Bible Reading Plan (100% Free & Offline) ===
+        item(key = "reading_plan_card") {
+            ChristianCrossDivider(label = s.planSection, animated = true)
+            Spacer(Modifier.height(10.dp))
+            ReadingPlanCard(
+                allProgress = planProgressList,
+                bibleLanguage = activeBibleLanguage,
+                onActivatePlan = onActivateReadingPlan,
+                onToggleDayComplete = onTogglePlanDayComplete,
+                onOpenPassage = { b, c -> onOpenPassage(b, c, 1) }
             )
         }
 
@@ -233,7 +256,7 @@ fun MorningHomeScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "С места закрытия",
+                            text = s.resumeLastClosed,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
@@ -248,7 +271,7 @@ fun MorningHomeScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Глава ${preferences.lastClosedPosition.chapter}, стих ${preferences.lastClosedPosition.verse}",
+                        text = "${s.chapterWord} ${preferences.lastClosedPosition.chapter}, ${s.verseWord} ${preferences.lastClosedPosition.verse}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -270,7 +293,7 @@ fun MorningHomeScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "Прошлое место",
+                            text = s.previousPlace,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.secondary,
                             maxLines = 1,
@@ -285,7 +308,7 @@ fun MorningHomeScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Глава ${preferences.previousOpenedPosition.chapter}, стих ${preferences.previousOpenedPosition.verse}",
+                        text = "${s.chapterWord} ${preferences.previousOpenedPosition.chapter}, ${s.verseWord} ${preferences.previousOpenedPosition.verse}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -293,11 +316,12 @@ fun MorningHomeScreen(
             }
         }
 
-        // === Worship Mini-Player Strip ===
+        // === One-Tap Worship Mini-Player Strip ===
         item {
             SacredNeonCard(
                 cornerRadius = 18.dp,
-                glowMultiplier = 0.9f
+                glowMultiplier = 0.9f,
+                goldAccentBorder = playerState.isPlaying
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -323,19 +347,18 @@ fun MorningHomeScreen(
                             .clickable { onOpenMusicTab() }
                     ) {
                         Text(
-                            text = if (playerState.currentUri.isNotBlank()) playerState.currentTitle else "Музыка прославления",
+                            text = if (playerState.currentUri.isNotBlank()) playerState.currentTitle else s.musicDefaultTitle,
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = when {
-                                playerState.isDucked && playerState.isPlaying -> "Приглушено для озвучки Слова • ${(playerState.volume * 100).toInt()}%"
-                                playerState.fadeInActive -> "Плавное нарастание громкости..."
-                                playerState.fallbackActivated -> "Резервный трек / встроенный фон"
-                                playerState.isBuffering -> "Подключение..."
-                                playerState.isPlaying -> "Звучит • ${(playerState.volume * 100).toInt()}%"
-                                else -> "Коснитесь, чтобы начать прославление"
+                                playerState.isDucked && playerState.isPlaying -> "${s.worshipDuckedStatus} • ${(playerState.volume * 100).toInt()}%"
+                                playerState.fallbackActivated -> s.worshipFallbackStatus
+                                playerState.isBuffering -> s.worshipBufferingStatus
+                                playerState.isPlaying -> "${s.worshipPlayingStatus} • ${(playerState.volume * 100).toInt()}%"
+                                else -> s.musicDefaultHint
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -343,18 +366,57 @@ fun MorningHomeScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    IconButton(
-                        onClick = {
-                            if (playerState.currentUri.isNotBlank()) onPlayPauseWorship() else onStartWorship()
-                        },
-                        modifier = Modifier.testTag("home_worship_play_button")
+                    Spacer(Modifier.width(6.dp))
+                    if (playerState.isPlaying) {
+                        IconButton(
+                            onClick = onPlayPauseWorship,
+                            modifier = Modifier.testTag("home_worship_play_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Pause,
+                                contentDescription = s.musicDefaultTitle,
+                                tint = tokens.sacredGold,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                if (playerState.currentUri.isNotBlank()) onPlayPauseWorship() else onStartWorship()
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("home_worship_play_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(s.worshipTurnOn, maxLines = 1)
+                        }
+                    }
+                }
+                if (!playerState.isPlaying) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = if (playerState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = "Воспроизвести или поставить на паузу",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(28.dp)
-                        )
+                        OutlinedButton(
+                            onClick = onPlayOfflinePad,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f).testTag("home_quick_offline_pad_button")
+                        ) {
+                            Text(s.worshipOfflinePadShort, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = onPlayQuickRadio,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f).testTag("home_quick_radio_button")
+                        ) {
+                            Text(s.worshipRadioShort, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -366,7 +428,7 @@ fun MorningHomeScreen(
             when (blockConfig.type) {
                 MorningBlockType.PRAYER_INTRO -> {
                     item(key = "block_prayer") {
-                        ChristianCrossDivider(label = "МОЛИТВА", animated = true)
+                        ChristianCrossDivider(label = s.prayerSection, animated = true)
                         Spacer(Modifier.height(10.dp))
                         SacredNeonCard(goldAccentBorder = true, ornateCorners = true) {
                             Row(
@@ -375,7 +437,7 @@ fun MorningHomeScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Молитвенное вступление",
+                                    text = s.prayerTitle,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = tokens.sacredGold
                                 )
@@ -425,11 +487,11 @@ fun MorningHomeScreen(
 
                 MorningBlockType.DAILY_PROMISE -> {
                     item(key = "block_promise") {
-                        ChristianCrossDivider(label = "ОБЕТОВАНИЕ ДНЯ", animated = true)
+                        ChristianCrossDivider(label = s.promiseSection, animated = true)
                         Spacer(Modifier.height(10.dp))
                         val isSpeakingPromise = ttsState.isSpeaking && ttsState.activeLabel == "Обетование дня"
                         DevotionalVerseCard(
-                            title = "Обетование дня • №$dayOfYear",
+                            title = "${s.promiseSection} • №$dayOfYear",
                             badgeColor = MaterialTheme.colorScheme.primary,
                             icon = Icons.Default.AutoAwesome,
                             reference = dailyPromise?.referenceRu ?: "Загрузка...",
@@ -468,11 +530,11 @@ fun MorningHomeScreen(
 
                 MorningBlockType.GOLDEN_VERSE -> {
                     item(key = "block_golden") {
-                        ChristianCrossDivider(label = "ЗОЛОТОЙ СТИХ", animated = true)
+                        ChristianCrossDivider(label = s.goldenSection, animated = true)
                         Spacer(Modifier.height(10.dp))
                         val isSpeakingGolden = ttsState.isSpeaking && ttsState.activeLabel == "Золотой стих"
                         DevotionalVerseCard(
-                            title = "Золотой стих дня",
+                            title = s.goldenSection,
                             badgeColor = tokens.sacredGold,
                             icon = Icons.Default.Star,
                             reference = goldenVerse?.referenceRu ?: "Загрузка...",
@@ -511,16 +573,16 @@ fun MorningHomeScreen(
 
                 MorningBlockType.SCRIPTURE_READING -> {
                     item(key = "block_scripture_cta") {
-                        ChristianCrossDivider(label = "ЧТЕНИЕ ПИСАНИЯ")
+                        ChristianCrossDivider(label = s.readingSection)
                         Spacer(Modifier.height(10.dp))
                         SacredNeonCard {
                             Text(
-                                text = "Эфиопский канон — 81 книга",
+                                text = s.bibleCardTitle,
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "Включает расширенный состав Ветхого и Нового Завета: 1 Еноха, Юбилеи, 1–3 Мекабиан и церковные книги — полностью офлайн.",
+                                text = s.bibleCardSubtitle,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -532,7 +594,7 @@ fun MorningHomeScreen(
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Открыть Библию")
+                                    Text(s.openBible)
                                 }
                                 OutlinedButton(
                                     onClick = onTestMorningWakeup,
@@ -540,7 +602,7 @@ fun MorningHomeScreen(
                                 ) {
                                     Icon(Icons.Default.PlayCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Тест утра")
+                                    Text(s.testMorning)
                                 }
                             }
                         }
@@ -678,7 +740,7 @@ private fun DevotionalVerseCard(
             ) {
                 Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("В Библии")
+                Text(LocalAppStrings.current.openInBible)
             }
             Row {
                 IconButton(

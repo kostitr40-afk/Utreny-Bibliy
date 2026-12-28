@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -87,6 +88,7 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
 
     val playerState: StateFlow<WorshipPlayerState> = WorshipAudioController.state
     val ttsState: StateFlow<TtsUiState> = ttsManager.state
+    val seedingStatus: StateFlow<String?> = app.seedingStatus
 
     val morningCheckIns: StateFlow<List<MorningCheckInEntity>> = repo.observeMorningCheckIns().stateIn(
         viewModelScope,
@@ -174,6 +176,21 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
         emptyList()
     )
 
+    val readChaptersSet: StateFlow<Set<Pair<Int, Int>>> = repo.observeAllReadChapters()
+        .map { list -> list.map { it.bookNumber to it.chapter }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    val readCountsByBook: StateFlow<Map<Int, Int>> = repo.observeReadCountsByBook()
+        .map { list -> list.associate { it.bookNumber to it.readCount } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val planProgressList: StateFlow<List<com.example.data.db.ReadingPlanProgressEntity>> =
+        repo.observeAllPlanProgress().stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            emptyList()
+        )
+
     private val _selectedTab = MutableStateFlow(AppTab.MORNING)
     val selectedTab: StateFlow<AppTab> = _selectedTab.asStateFlow()
 
@@ -199,6 +216,27 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
             repo.observeAvailableChapters(target.translationId, target.bookNumber)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val loadedBookChapters: StateFlow<Map<Int, Int>> = _readerTarget
+        .map { it.translationId }
+        .flatMapLatest { tId ->
+            repo.observeLoadedMaxChapters(tId).map { list ->
+                list.associate { it.bookNumber to it.maxChapter }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val activeLanguage: StateFlow<String> = kotlinx.coroutines.flow.combine(
+        translations,
+        _readerTarget
+    ) { list, target ->
+        list.firstOrNull { it.id == target.translationId }?.language
+            ?: when {
+                target.translationId.contains("uk", ignoreCase = true) -> "uk"
+                target.translationId.contains("_en", ignoreCase = true) -> "en"
+                else -> "ru"
+            }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "ru")
 
     // FTS Search state
     private val _searchResults = MutableStateFlow<List<VerseSearchResult>>(emptyList())
@@ -300,6 +338,54 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    // === Per-Chapter Reading Progress & Daily Reading Plans ===
+    fun toggleChapterRead(bookNumber: Int, chapter: Int) {
+        val currentlyRead = (bookNumber to chapter) in readChaptersSet.value
+        val isUk = preferences.value.uiLanguage == "uk"
+        viewModelScope.launch {
+            repo.toggleChapterRead(bookNumber, chapter, currentlyRead)
+            _statusMessage.value = when {
+                !currentlyRead && isUk -> "Розділ позначено прочитаним"
+                !currentlyRead -> "Глава отмечена прочитанной"
+                isUk -> "Позначку знято"
+                else -> "Отметка о прочтении снята"
+            }
+        }
+    }
+
+    fun activateReadingPlan(planId: String) {
+        val isUk = preferences.value.uiLanguage == "uk"
+        viewModelScope.launch {
+            repo.activateReadingPlan(planId)
+            val title = com.example.data.seed.ReadingPlansCatalog.planById(planId)?.title(if (isUk) "uk" else "ru")
+            _statusMessage.value = if (isUk) "Обрано план: ${title.orEmpty()}" else "Выбран план: ${title.orEmpty()}"
+        }
+    }
+
+    fun togglePlanDayCompleted(planId: String, dayNumber: Int, totalDays: Int) {
+        val isUk = preferences.value.uiLanguage == "uk"
+        viewModelScope.launch {
+            repo.togglePlanDayCompleted(planId, dayNumber, totalDays)
+            _statusMessage.value = if (isUk) "Прогрес плану оновлено" else "Прогресс плана обновлён"
+        }
+    }
+
+    fun setUiLanguage(lang: String, alsoSwitchBible: Boolean = false) {
+        val clean = if (lang.equals("uk", ignoreCase = true)) "uk" else "ru"
+        viewModelScope.launch {
+            prefsRepo.setUiLanguage(clean)
+            com.example.widget.DailyVerseWidgetProvider.refreshAll(app)
+            if (alsoSwitchBible) {
+                val targetId = if (clean == "uk") {
+                    com.example.data.seed.BundledBibleLoader.UK_TRANSLATION_ID
+                } else {
+                    com.example.data.seed.SeedScriptureData.RU_TRANSLATION_ID
+                }
+                activateTranslation(targetId)
+            }
+        }
+    }
+
     // === On-Device Scripture TTS over Worship Music ===
     fun readCurrentChapterTts(startFromVerse: Int = 1) {
         val verses = currentVerses.value
@@ -307,8 +393,7 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
             _statusMessage.value = "В этой главе нет загруженного текста для озвучки"
             return
         }
-        val tId = _readerTarget.value.translationId
-        val lang = if (tId.contains("_en", ignoreCase = true) || tId.equals("en", ignoreCase = true)) "en" else "ru"
+        val lang = activeLanguage.value
         ttsManager.readChapter(verses, startFromVerse = startFromVerse, langCode = lang)
     }
 
@@ -494,8 +579,53 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             repo.setActiveTranslation(translationId)
             prefsRepo.setActiveTranslationId(translationId)
-            _readerTarget.update { it.copy(translationId = translationId) }
-            _statusMessage.value = "Активный перевод переключён"
+
+            val current = _readerTarget.value
+            val maxByBook = repo.observeLoadedMaxChapters(translationId).let { flow ->
+                var map = emptyMap<Int, Int>()
+                runCatching {
+                    flow.firstOrNull()?.let { list ->
+                        map = list.associate { it.bookNumber to it.maxChapter }
+                    }
+                }
+                map
+            }
+            val currentMax = maxByBook[current.bookNumber] ?: 0
+            val nextBook: Int
+            val nextChapter: Int
+            if (currentMax > 0) {
+                nextBook = current.bookNumber
+                nextChapter = current.chapter.coerceIn(1, currentMax)
+            } else {
+                // Fall back to Psalm 23 (or first available book) when switching off a deuterocanonical/Ethiopian book
+                nextBook = if ((maxByBook[23] ?: 0) >= 23) 23 else maxByBook.keys.minOrNull() ?: 23
+                nextChapter = if (nextBook == 23) 23 else 1
+            }
+
+            _readerTarget.value = ReaderTarget(
+                translationId = translationId,
+                bookNumber = nextBook,
+                chapter = nextChapter,
+                targetVerse = if (nextBook == current.bookNumber && nextChapter == current.chapter) current.targetVerse else 1,
+                initialScrollIndex = 0
+            )
+            val lang = translations.value.firstOrNull { it.id == translationId }?.language ?: "ru"
+            prefsRepo.saveLastClosedPosition(
+                ReadingPosition(
+                    translationId = translationId,
+                    bookNumber = nextBook,
+                    bookName = EthiopianCanonCatalog.displayName(nextBook, lang),
+                    chapter = nextChapter,
+                    verse = 1,
+                    scrollIndex = 0
+                )
+            )
+            val label = when (lang) {
+                "uk" -> "Українська Біблія"
+                "en" -> "English"
+                else -> "Русская Библия"
+            }
+            _statusMessage.value = "Переключено: $label"
         }
     }
 
@@ -518,8 +648,8 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun deleteTranslation(id: String) {
-        if (id.startsWith("eth_ru_starter") || id.startsWith("eth_en_starter")) {
-            _statusMessage.value = "Встроенный базовый пакет нельзя удалить"
+        if (id.startsWith("eth_ru_starter") || id.startsWith("eth_en_starter") || id == com.example.data.seed.BundledBibleLoader.UK_TRANSLATION_ID) {
+            _statusMessage.value = "Встроенный перевод нельзя удалить"
             return
         }
         viewModelScope.launch {
@@ -651,7 +781,7 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
             subtitle = item.subtitle,
             uri = item.url,
             volume = p.worshipVolume,
-            fadeInSeconds = p.fadeInSeconds,
+            fadeInSeconds = 2, // Instant gentle start on manual tap (long fade-in is for alarm wakeup)
             fallbackUri = p.fallbackLocalUri,
             fallbackName = p.fallbackLocalName,
             playlist = playlist,
@@ -659,53 +789,89 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
         )
     }
 
-    fun playCurrentConfiguredWorship() {
+    fun playInstantOfflinePad() {
         val p = preferences.value
+        val isUk = p.uiLanguage == "uk"
+        WorshipAudioController.playTrack(
+            context = app,
+            title = if (isUk) "Світанковий акорд (офлайн)" else "Рассветный аккорд (офлайн)",
+            subtitle = if (isUk) "Тихий фон для молитви • без інтернету" else "Тихий фон для молитвы • без интернета",
+            uri = "",
+            volume = p.worshipVolume,
+            fadeInSeconds = 2
+        )
+    }
+
+    fun playQuickRadioPreset() {
+        val preset = WorshipAudioApi.curatedPresets.firstOrNull() ?: return
+        playTrackItem(preset, WorshipAudioApi.curatedPresets, 0)
+    }
+
+    fun playCurrentConfiguredWorship(useAlarmFade: Boolean = false) {
+        val p = preferences.value
+        val isUk = p.uiLanguage == "uk"
+        val effectiveFade = if (useAlarmFade) p.fadeInSeconds else 2
         when (p.musicMode) {
             WorshipMusicMode.LOCAL_FILE -> {
                 if (_localFolderTracks.value.isNotEmpty()) {
-                    playTrackItem(_localFolderTracks.value.first(), _localFolderTracks.value, 0)
+                    val first = _localFolderTracks.value.first()
+                    WorshipAudioController.playTrack(
+                        context = app,
+                        title = first.title,
+                        subtitle = first.subtitle,
+                        uri = first.url,
+                        volume = p.worshipVolume,
+                        fadeInSeconds = effectiveFade,
+                        fallbackUri = p.fallbackLocalUri,
+                        fallbackName = p.fallbackLocalName,
+                        playlist = _localFolderTracks.value,
+                        startIndex = 0
+                    )
                 } else if (p.localAudioUri.isNotBlank()) {
                     WorshipAudioController.playTrack(
                         app,
-                        p.localAudioName.ifBlank { "Локальный трек" },
-                        "Файл с устройства",
+                        p.localAudioName.ifBlank { if (isUk) "Локальний трек" else "Локальный трек" },
+                        if (isUk) "Файл із пристрою" else "Файл с устройства",
                         p.localAudioUri,
                         p.worshipVolume,
-                        p.fadeInSeconds,
+                        effectiveFade,
                         p.fallbackLocalUri,
                         p.fallbackLocalName
                     )
                 } else if (p.fallbackLocalUri.isNotBlank()) {
                     WorshipAudioController.playTrack(
                         app,
-                        p.fallbackLocalName.ifBlank { "Резервный трек" },
-                        "Резерв с устройства",
+                        p.fallbackLocalName.ifBlank { if (isUk) "Резервний трек" else "Резервный трек" },
+                        if (isUk) "Резерв із пристрою" else "Резерв с устройства",
                         p.fallbackLocalUri,
                         p.worshipVolume,
-                        p.fadeInSeconds
+                        effectiveFade
                     )
                 } else {
                     // Built-in synthesized sanctuary ambient chord pad (guaranteed offline audio)
                     WorshipAudioController.playTrack(
                         context = app,
-                        title = "Утренний хор (встроенный)",
-                        subtitle = "Тихий офлайн-фон для молитвы",
+                        title = if (isUk) "Світанковий акорд (офлайн)" else "Рассветный аккорд (офлайн)",
+                        subtitle = if (isUk) "Тихий фон для молитви • без інтернету" else "Тихий фон для молитвы • без интернета",
                         uri = "",
                         volume = p.worshipVolume,
-                        fadeInSeconds = p.fadeInSeconds
+                        fadeInSeconds = effectiveFade
                     )
-                    _statusMessage.value = "Включён встроенный офлайн-фон для молитвы"
+                    _statusMessage.value = if (isUk) {
+                        "Увімкнено вбудований офлайн-фон для молитви"
+                    } else {
+                        "Включён встроенный офлайн-фон для молитвы"
+                    }
                 }
             }
             WorshipMusicMode.SAVED_URL -> {
                 WorshipAudioController.playTrack(
                     app,
-                    p.savedStreamTitle.ifBlank { "Поток прославления" },
-                    "Сохранённый поток",
+                    p.savedStreamTitle.ifBlank { if (isUk) "Потік прославлення" else "Поток прославления" },
+                    if (isUk) "Збережене радіо" else "Сохранённый поток",
                     p.savedStreamUrl,
                     p.worshipVolume,
-                    p.fadeInSeconds,
+                    effectiveFade,
                     p.fallbackLocalUri,
                     p.fallbackLocalName
                 )
@@ -722,7 +888,14 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    fun togglePlayPause() = WorshipAudioController.togglePlayPause(app)
+    fun togglePlayPause() {
+        if (WorshipAudioController.state.value.currentUri.isBlank()) {
+            playCurrentConfiguredWorship(useAlarmFade = false)
+        } else {
+            WorshipAudioController.togglePlayPause(app)
+        }
+    }
+
     fun stopMusic() = WorshipAudioController.stop(app)
 
     fun setWorshipVolume(volume: Float) {
@@ -741,13 +914,16 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
 
     fun playNextTrack() {
         val p = preferences.value
-        WorshipAudioController.playNext(app, p.worshipVolume, p.fadeInSeconds, p.fallbackLocalUri, p.fallbackLocalName)
+        WorshipAudioController.playNext(app, p.worshipVolume, 2, p.fallbackLocalUri, p.fallbackLocalName)
     }
 
     fun playPrevTrack() {
         val p = preferences.value
-        WorshipAudioController.playPrevious(app, p.worshipVolume, p.fadeInSeconds, p.fallbackLocalUri, p.fallbackLocalName)
+        WorshipAudioController.playPrevious(app, p.worshipVolume, 2, p.fallbackLocalUri, p.fallbackLocalName)
     }
+
+    fun seekWorshipTo(positionMs: Long) = WorshipAudioController.seekTo(app, positionMs)
+    fun seekWorshipBy(deltaMs: Long) = WorshipAudioController.seekBy(app, deltaMs)
 
     // === Alarm Schedules ===
     fun saveAlarmSchedule(alarm: AlarmScheduleEntity) {

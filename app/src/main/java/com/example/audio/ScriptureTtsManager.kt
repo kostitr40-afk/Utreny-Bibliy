@@ -82,10 +82,23 @@ class ScriptureTtsManager(private val context: Context) {
     }
 
     private fun setLanguage(langCode: String) {
-        val locale = if (langCode.lowercase().startsWith("en")) Locale.US else Locale.forLanguageTag("ru-RU")
+        val normalized = langCode.lowercase()
+        val locale = when {
+            normalized.startsWith("en") -> Locale.US
+            normalized.startsWith("uk") -> Locale.forLanguageTag("uk-UA")
+            else -> Locale.forLanguageTag("ru-RU")
+        }
         val result = tts?.setLanguage(locale)
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-            tts?.setLanguage(Locale.getDefault())
+            // Fall back to Russian or device default if Ukrainian voice pack isn't installed
+            val fallback = if (normalized.startsWith("uk")) {
+                tts?.setLanguage(Locale.forLanguageTag("ru-RU"))
+            } else {
+                TextToSpeech.LANG_NOT_SUPPORTED
+            }
+            if (fallback == TextToSpeech.LANG_MISSING_DATA || fallback == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts?.setLanguage(Locale.getDefault())
+            }
         }
     }
 

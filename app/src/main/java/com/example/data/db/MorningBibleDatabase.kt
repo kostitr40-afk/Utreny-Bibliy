@@ -22,53 +22,143 @@ import kotlinx.coroutines.withContext
         GoldenVerseEntity::class,
         PersonalNoteEntity::class,
         AlarmScheduleEntity::class,
-        MorningCheckInEntity::class
+        MorningCheckInEntity::class,
+        ReadChapterEntity::class,
+        ReadingPlanProgressEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class MorningBibleDatabase : RoomDatabase() {
 
     abstract fun bibleDao(): BibleDao
 
-    suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
+    suspend fun ensureSeeded(
+        context: Context,
+        onStatus: ((String?) -> Unit)? = null
+    ) = withContext(Dispatchers.IO) {
         val dao = bibleDao()
+        val expectedBookCount = EthiopianCanonCatalog.allBooks.size
 
-        if (dao.getTranslationById(SeedScriptureData.RU_TRANSLATION_ID) == null) {
-            val ruVerses = SeedScriptureData.buildRussianVerses()
-            dao.replaceTranslationContent(
-                translation = BibleTranslationEntity(
-                    id = SeedScriptureData.RU_TRANSLATION_ID,
-                    name = "Эфиопский канон (Русский, базовый пакет)",
-                    language = "ru",
-                    shortCode = "ETH-RU",
-                    sourceFormat = "BUILT-IN",
-                    bookCount = EthiopianCanonCatalog.allBooks.size,
-                    verseCount = ruVerses.size,
-                    isActive = true,
-                    importedAt = System.currentTimeMillis()
-                ),
-                books = EthiopianCanonCatalog.toEntities(SeedScriptureData.RU_TRANSLATION_ID),
-                verses = ruVerses
-            )
+        // 1) Full Russian Synodal Orthodox Bible (78 books) + Ethiopian starter excerpts (15, 16, 44)
+        val existingRu = dao.getTranslationById(SeedScriptureData.RU_TRANSLATION_ID)
+        val ruVerseCount = if (existingRu != null) dao.getVerseCount(SeedScriptureData.RU_TRANSLATION_ID) else 0
+        val ruBookCount = if (existingRu != null) dao.getBookCount(SeedScriptureData.RU_TRANSLATION_ID) else 0
+        val shouldSeedRu = existingRu == null || ruVerseCount < 30000 || ruBookCount < expectedBookCount
+
+        if (shouldSeedRu) {
+            if (com.example.data.seed.BundledBibleLoader.assetExists(
+                    context,
+                    com.example.data.seed.BundledBibleLoader.RU_ASSET_NAME
+                )
+            ) {
+                onStatus?.invoke("Подготовка полной русской Библии офлайн...")
+                val extraEth = SeedScriptureData.buildRussianVerses()
+                    .filter { it.bookNumber in setOf(15, 16, 44) }
+                val keepActive = existingRu?.isActive ?: true
+                com.example.data.seed.BundledBibleLoader.loadIntoDatabase(
+                    context = context,
+                    dao = dao,
+                    translation = BibleTranslationEntity(
+                        id = SeedScriptureData.RU_TRANSLATION_ID,
+                        name = "Русская Библия (Синодальная + эфиоп. отрывки)",
+                        language = "ru",
+                        shortCode = "RU",
+                        sourceFormat = "BUILT-IN",
+                        bookCount = expectedBookCount,
+                        verseCount = 0,
+                        isActive = keepActive,
+                        importedAt = existingRu?.importedAt ?: System.currentTimeMillis()
+                    ),
+                    assetName = com.example.data.seed.BundledBibleLoader.RU_ASSET_NAME,
+                    extraVerses = extraEth,
+                    onProgress = { loaded ->
+                        if (loaded % 5000 == 0 || loaded >= 37000) {
+                            onStatus?.invoke("Русская Библия: загружено $loaded ст. (офлайн)...")
+                        }
+                    }
+                )
+            } else if (existingRu == null) {
+                val ruVerses = SeedScriptureData.buildRussianVerses()
+                dao.replaceTranslationContent(
+                    translation = BibleTranslationEntity(
+                        id = SeedScriptureData.RU_TRANSLATION_ID,
+                        name = "Эфиопский канон (Русский, базовый пакет)",
+                        language = "ru",
+                        shortCode = "RU",
+                        sourceFormat = "BUILT-IN",
+                        bookCount = expectedBookCount,
+                        verseCount = ruVerses.size,
+                        isActive = true,
+                        importedAt = System.currentTimeMillis()
+                    ),
+                    books = EthiopianCanonCatalog.toEntities(SeedScriptureData.RU_TRANSLATION_ID),
+                    verses = ruVerses
+                )
+            }
         }
 
-        if (dao.getTranslationById(SeedScriptureData.EN_TRANSLATION_ID) == null) {
+        // 2) Full Ukrainian Bible (Ivan Ohienko, 66 books, 31,050 verses)
+        val ukId = com.example.data.seed.BundledBibleLoader.UK_TRANSLATION_ID
+        if (com.example.data.seed.BundledBibleLoader.assetExists(
+                context,
+                com.example.data.seed.BundledBibleLoader.UK_ASSET_NAME
+            )
+        ) {
+            val existingUk = dao.getTranslationById(ukId)
+            val ukVerseCount = if (existingUk != null) dao.getVerseCount(ukId) else 0
+            val ukBookCount = if (existingUk != null) dao.getBookCount(ukId) else 0
+            if (existingUk == null || ukVerseCount < 25000 || ukBookCount < expectedBookCount) {
+                onStatus?.invoke("Подготовка полной української Біблії офлайн...")
+                com.example.data.seed.BundledBibleLoader.loadIntoDatabase(
+                    context = context,
+                    dao = dao,
+                    translation = BibleTranslationEntity(
+                        id = ukId,
+                        name = "Українська Біблія (І. Огієнко, повна)",
+                        language = "uk",
+                        shortCode = "UK",
+                        sourceFormat = "BUILT-IN",
+                        bookCount = expectedBookCount,
+                        verseCount = 0,
+                        isActive = existingUk?.isActive ?: false,
+                        importedAt = existingUk?.importedAt ?: (System.currentTimeMillis() + 1L)
+                    ),
+                    assetName = com.example.data.seed.BundledBibleLoader.UK_ASSET_NAME,
+                    onProgress = { loaded ->
+                        if (loaded % 5000 == 0 || loaded >= 31000) {
+                            onStatus?.invoke("Українська Біблія: загружено $loaded ст. (офлайн)...")
+                        }
+                    }
+                )
+            }
+        }
+
+        // 3) English Ethiopian starter pack
+        val existingEn = dao.getTranslationById(SeedScriptureData.EN_TRANSLATION_ID)
+        if (existingEn == null) {
             val enVerses = SeedScriptureData.buildEnglishVerses()
             dao.replaceTranslationContent(
                 translation = BibleTranslationEntity(
                     id = SeedScriptureData.EN_TRANSLATION_ID,
-                    name = "Ethiopian Canon (English Starter Pack)",
+                    name = "English Starter Pack (Ethiopian excerpts)",
                     language = "en",
-                    shortCode = "ETH-EN",
+                    shortCode = "EN",
                     sourceFormat = "BUILT-IN",
-                    bookCount = EthiopianCanonCatalog.allBooks.size,
+                    bookCount = expectedBookCount,
                     verseCount = enVerses.size,
                     isActive = false,
-                    importedAt = System.currentTimeMillis() + 1L
+                    importedAt = System.currentTimeMillis() + 2L
                 ),
                 books = EthiopianCanonCatalog.toEntities(SeedScriptureData.EN_TRANSLATION_ID),
                 verses = enVerses
+            )
+        } else if (dao.getBookCount(SeedScriptureData.EN_TRANSLATION_ID) < expectedBookCount) {
+            dao.insertBooks(EthiopianCanonCatalog.toEntities(SeedScriptureData.EN_TRANSLATION_ID))
+            dao.updateTranslationStats(
+                SeedScriptureData.EN_TRANSLATION_ID,
+                expectedBookCount,
+                dao.getVerseCount(SeedScriptureData.EN_TRANSLATION_ID)
             )
         }
 
@@ -94,6 +184,8 @@ abstract class MorningBibleDatabase : RoomDatabase() {
                 )
             )
         }
+
+        onStatus?.invoke(null)
     }
 
     companion object {
@@ -113,6 +205,33 @@ abstract class MorningBibleDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `read_chapters` (
+                        `bookNumber` INTEGER NOT NULL,
+                        `chapter` INTEGER NOT NULL,
+                        `readAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`bookNumber`, `chapter`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `reading_plan_progress` (
+                        `planId` TEXT NOT NULL,
+                        `currentDay` INTEGER NOT NULL,
+                        `completedDaysCsv` TEXT NOT NULL,
+                        `startedAt` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        PRIMARY KEY(`planId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: MorningBibleDatabase? = null
 
@@ -123,7 +242,7 @@ abstract class MorningBibleDatabase : RoomDatabase() {
                     MorningBibleDatabase::class.java,
                     "morning_bible_ethiopian.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

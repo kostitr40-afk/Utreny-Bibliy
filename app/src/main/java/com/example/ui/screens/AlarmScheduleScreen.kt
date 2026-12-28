@@ -20,8 +20,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Alarm
@@ -70,6 +72,7 @@ import com.example.data.db.AlarmScheduleEntity
 import com.example.ui.components.ChristianCrossDivider
 import com.example.ui.components.SacredNeonCard
 import com.example.ui.components.SacredPillBadge
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalSacredNeon
 import com.example.ui.theme.StatusWarnAmber
@@ -85,6 +88,7 @@ fun AlarmScheduleScreen(
 ) {
     val context = LocalContext.current
     val tokens = LocalSacredNeon.current
+    val s = LocalAppStrings.current
     var readiness by remember { mutableStateOf(OxygenOsHelper.checkReadiness(context)) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -137,9 +141,9 @@ fun AlarmScheduleScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Text("Утреннее расписание", style = MaterialTheme.typography.displaySmall)
+                Text(s.alarmTitle, style = MaterialTheme.typography.displaySmall)
                 Text(
-                    "Приложение откроется поверх экрана блокировки, плавно включит прославление и откроет чтение.",
+                    s.alarmSubtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -152,7 +156,7 @@ fun AlarmScheduleScreen(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(Icons.Default.Alarm, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
                                 Spacer(Modifier.height(8.dp))
-                                Text("Расписаний пока нет. Нажмите + чтобы добавить утренний запуск.")
+                                Text(s.alarmEmpty)
                             }
                         }
                     }
@@ -213,7 +217,7 @@ fun AlarmScheduleScreen(
 
             item {
                 Spacer(Modifier.height(4.dp))
-                ChristianCrossDivider(label = "ONEPLUS 9 • OXYGENOS")
+                ChristianCrossDivider(label = s.alarmReliabilityHeader)
                 Spacer(Modifier.height(8.dp))
                 SacredNeonCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -319,7 +323,10 @@ private fun AlarmEditDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial.id == 0) "Новое расписание" else "Изменить расписание") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     TimePicker(state = timeState)
                 }
@@ -339,8 +346,8 @@ private fun AlarmEditDialog(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(
                                     if (selected) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.surfaceContainerHigh

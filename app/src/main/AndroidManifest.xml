@@ -76,6 +76,18 @@
             </intent-filter>
         </receiver>
 
+        <!-- Offline Verse of the Day home screen widget (API 24+) -->
+        <receiver
+            android:name=".widget.DailyVerseWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/daily_verse_widget_info" />
+        </receiver>
+
     </application>
 
 </manifest>

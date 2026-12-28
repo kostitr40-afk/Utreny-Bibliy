@@ -17,9 +17,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -27,11 +32,13 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.History
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SkipNext
@@ -41,12 +48,14 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -93,6 +102,7 @@ import com.example.ui.ReaderTarget
 import com.example.ui.components.ChristianCrossDivider
 import com.example.ui.components.SacredNeonCard
 import com.example.ui.components.SacredPillBadge
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalSacredNeon
 import com.example.ui.theme.LoraFontFamily
 import com.example.ui.theme.ManropeFontFamily
@@ -105,6 +115,8 @@ fun BibleReaderScreen(
     books: List<BibleBookEntity>,
     verses: List<BibleVerseEntity>,
     availableChapters: List<Int>,
+    loadedBookChapters: Map<Int, Int>,
+    activeLanguage: String,
     translations: List<BibleTranslationEntity>,
     bookmarks: List<BookmarkEntity>,
     history: List<ReadingHistoryEntity>,
@@ -136,14 +148,27 @@ fun BibleReaderScreen(
     onSetReadingMode: (BibleReadingMode) -> Unit,
     onSetPassageRange: (Int, Int) -> Unit,
     onOpenImportSettings: () -> Unit,
+    readChaptersSet: Set<Pair<Int, Int>>,
+    readCountsByBook: Map<Int, Int>,
+    onToggleChapterRead: (bookNumber: Int, chapter: Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalSacredNeon.current
+    val s = LocalAppStrings.current
     val currentBook = remember(readerTarget.bookNumber, books) {
         books.firstOrNull { it.bookNumber == readerTarget.bookNumber }
     }
     val bookSpec = EthiopianCanonCatalog.bookByNumber(readerTarget.bookNumber)
-    val bookTitle = currentBook?.nameRu ?: bookSpec.nameRu
+    val bookTitle = remember(readerTarget.bookNumber, activeLanguage, currentBook) {
+        EthiopianCanonCatalog.displayName(readerTarget.bookNumber, activeLanguage, currentBook?.nameRu)
+    }
+    val activeShortCode = remember(translations, readerTarget.translationId, activeLanguage) {
+        translations.firstOrNull { it.id == readerTarget.translationId }?.shortCode
+            ?: activeLanguage.uppercase()
+    }
+    val readyBookCount = remember(books, loadedBookChapters) {
+        books.count { (loadedBookChapters[it.bookNumber] ?: 0) > 0 }
+    }
 
     val displayedVerses = remember(verses, preferences.bibleReadingMode, preferences.passageStartVerse, preferences.passageEndVerse) {
         if (preferences.bibleReadingMode == BibleReadingMode.PASSAGE) {
@@ -191,6 +216,7 @@ fun BibleReaderScreen(
     }
 
     var showBookSheet by remember { mutableStateOf(false) }
+    var bookPickerSelectedBook by remember { mutableStateOf<BibleBookEntity?>(null) }
     var showSearchSheet by remember { mutableStateOf(false) }
     var showSavedSheet by remember { mutableStateOf(false) }
     var showReaderSettingsSheet by remember { mutableStateOf(false) }
@@ -221,7 +247,10 @@ fun BibleReaderScreen(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("bible_book_picker_button")
-                            .clickable { showBookSheet = true },
+                            .clickable {
+                                bookPickerSelectedBook = null
+                                showBookSheet = true
+                            },
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(
                             alpha = 0.25f + 0.5f * readerGlowFactor
@@ -229,19 +258,40 @@ fun BibleReaderScreen(
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                             Text(
-                                text = "$bookTitle ${readerTarget.chapter}",
+                                text = "$bookTitle • ${s.chaptersUnit} ${readerTarget.chapter}",
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Книга ${bookSpec.number}/81 • ${bookSpec.category}",
+                                text = "$activeShortCode • $readyBookCount ${s.readyBooksSuffix} • ${s.selectBookOrChapter}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                bookPickerSelectedBook = currentBook ?: books.firstOrNull { it.bookNumber == readerTarget.bookNumber }
+                                showBookSheet = true
+                            }
+                            .testTag("bible_chapter_picker_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        color = tokens.sacredGold.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = "${s.chaptersUnit} ${readerTarget.chapter}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = tokens.sacredGold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                        )
                     }
                     IconButton(
                         onClick = {
@@ -293,7 +343,7 @@ fun BibleReaderScreen(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "Приглушение неона",
+                        text = s.dimNeon,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -389,10 +439,21 @@ fun BibleReaderScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(availableChapters) { ch ->
+                    val isChRead = (readerTarget.bookNumber to ch) in readChaptersSet
                     FilterChip(
                         selected = ch == readerTarget.chapter,
                         onClick = { onSelectScripture(readerTarget.bookNumber, ch, 1) },
-                        label = { Text("Гл. $ch") }
+                        leadingIcon = if (isChRead) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = s.chapterReadDone,
+                                    tint = tokens.statusReady,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else null,
+                        label = { Text("${s.chaptersUnit} $ch") }
                     )
                 }
             }
@@ -406,22 +467,22 @@ fun BibleReaderScreen(
             ) {
                 SacredNeonCard(glowMultiplier = readerGlowFactor) {
                     Text(
-                        text = "$bookTitle • Глава ${readerTarget.chapter}",
+                        text = s.noTextLoadedTitle,
                         style = MaterialTheme.typography.headlineSmall
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Эта глава пока не загружена в базовый стартовый пакет. Вы можете выбрать любую из предзагруженных глав (например, Псалтирь, Иоанна, Римлянам, Филиппийцам, 1 Еноха, Юбилеи, 1 Мекабиан) или импортировать полный файл эфиопской Библии (81 книга) в формате JSON / USFM / SQLite без пересборки приложения.",
+                        text = s.emptyChapterText,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onOpenImportSettings) {
-                            Text("Импортировать файл")
+                        Button(onClick = { onSelectScripture(23, 23, 1) }) {
+                            Text(s.jumpPsalm23)
                         }
-                        OutlinedButton(onClick = { onSelectScripture(23, 23, 1) }) {
-                            Text("К Псалму 23")
+                        OutlinedButton(onClick = onOpenImportSettings) {
+                            Text(s.importFile)
                         }
                     }
                 }
@@ -457,9 +518,9 @@ fun BibleReaderScreen(
                         )
                         Text(
                             text = if (preferences.bibleReadingMode == BibleReadingMode.PASSAGE) {
-                                "Глава ${readerTarget.chapter} • Отрывок ст. ${preferences.passageStartVerse}–${preferences.passageEndVerse}"
+                                "${s.chapterWord} ${readerTarget.chapter} • ${s.modePassage} ${preferences.passageStartVerse}–${preferences.passageEndVerse}"
                             } else {
-                                "Глава ${readerTarget.chapter}"
+                                "${s.chapterWord} ${readerTarget.chapter}"
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -569,9 +630,43 @@ fun BibleReaderScreen(
                     }
                 }
 
-                // Bottom chapter switcher
+                // Bottom chapter read toggle & chapter switcher
                 item {
-                    Spacer(Modifier.height(8.dp))
+                    val isCurrentRead = (readerTarget.bookNumber to readerTarget.chapter) in readChaptersSet
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = { onToggleChapterRead(readerTarget.bookNumber, readerTarget.chapter) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("toggle_chapter_read_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isCurrentRead) {
+                                tokens.statusReady.copy(alpha = 0.22f)
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer
+                            },
+                            contentColor = if (isCurrentRead) {
+                                tokens.statusReady
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            }
+                        )
+                    ) {
+                        Icon(
+                            imageVector = if (isCurrentRead) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (isCurrentRead) s.chapterReadDone else s.markChapterRead,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -585,7 +680,7 @@ fun BibleReaderScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Пред. глава")
+                            Text(s.prevChapter)
                         }
                         OutlinedButton(
                             onClick = {
@@ -595,7 +690,7 @@ fun BibleReaderScreen(
                             },
                             enabled = idx in 0 until availableChapters.lastIndex
                         ) {
-                            Text("След. глава")
+                            Text(s.nextChapter)
                             Spacer(Modifier.width(4.dp))
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
@@ -605,61 +700,362 @@ fun BibleReaderScreen(
         }
     }
 
-    // === 81-Book Ethiopian Canon Picker Sheet ===
+    // === Full Bible Book & Chapter Picker Dialog (reliable scrolling on all phones) ===
     if (showBookSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showBookSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = {
+                showBookSheet = false
+                bookPickerSelectedBook = null
+            },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            var filter by remember { mutableStateOf("ALL") }
-            val filteredBooks = remember(books, filter) {
-                when (filter) {
-                    "OLD" -> books.filter { it.testament == "OLD" }
-                    "NEW" -> books.filter { it.testament == "NEW" }
-                    "EXT" -> books.filter { it.isExtendedCanon }
+            var filter by remember { mutableStateOf("CANON") }
+            var bookQuery by remember { mutableStateOf("") }
+            val canonCount = remember(books, loadedBookChapters) {
+                books.count { !it.isExtendedCanon && (loadedBookChapters[it.bookNumber] ?: 0) > 0 }
+            }
+            val oldCount = remember(books, loadedBookChapters) {
+                books.count { !it.isExtendedCanon && it.testament == "OLD" && (loadedBookChapters[it.bookNumber] ?: 0) > 0 }
+            }
+            val newCount = remember(books, loadedBookChapters) {
+                books.count { !it.isExtendedCanon && it.testament == "NEW" && (loadedBookChapters[it.bookNumber] ?: 0) > 0 }
+            }
+            val extraCount = remember(books) {
+                books.count { it.isExtendedCanon }
+            }
+            val filteredBooks = remember(books, filter, bookQuery, loadedBookChapters, activeLanguage) {
+                val base = when (filter) {
+                    "CANON" -> books.filter { !it.isExtendedCanon && (loadedBookChapters[it.bookNumber] ?: 0) > 0 }
+                    "OLD" -> books.filter { !it.isExtendedCanon && it.testament == "OLD" && (loadedBookChapters[it.bookNumber] ?: 0) > 0 }
+                    "NEW" -> books.filter { !it.isExtendedCanon && it.testament == "NEW" && (loadedBookChapters[it.bookNumber] ?: 0) > 0 }
+                    "EXTRA" -> books.filter { it.isExtendedCanon }
                     else -> books
                 }
-            }
-            Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.82f).padding(horizontal = 16.dp)) {
-                Text("Эфиопский канон (81 книга)", style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { FilterChip(selected = filter == "ALL", onClick = { filter = "ALL" }, label = { Text("Все (81)") }) }
-                    item { FilterChip(selected = filter == "OLD", onClick = { filter = "OLD" }, label = { Text("Ветхий (46)") }) }
-                    item { FilterChip(selected = filter == "NEW", onClick = { filter = "NEW" }, label = { Text("Новый (35)") }) }
-                    item { FilterChip(selected = filter == "EXT", onClick = { filter = "EXT" }, label = { Text("Расширенный") }) }
+                val q = bookQuery.trim()
+                if (q.isBlank()) base else base.filter {
+                    val localized = EthiopianCanonCatalog.displayName(it.bookNumber, activeLanguage, it.nameRu)
+                    localized.contains(q, ignoreCase = true) ||
+                        it.nameRu.contains(q, ignoreCase = true) ||
+                        it.nameEn.contains(q, ignoreCase = true) ||
+                        it.bookNumber.toString() == q
                 }
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                    items(filteredBooks, key = { it.bookNumber }) { book ->
+            }
+            val extraLoadedBooks = remember(filteredBooks, loadedBookChapters) {
+                filteredBooks.filter { (loadedBookChapters[it.bookNumber] ?: 0) > 0 }
+            }
+            val extraImportBooks = remember(filteredBooks, loadedBookChapters) {
+                filteredBooks.filter { (loadedBookChapters[it.bookNumber] ?: 0) == 0 }
+            }
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth(0.95f)
+                    .fillMaxHeight(0.88f),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    val chosen = bookPickerSelectedBook
+                    if (chosen == null) {
+                        // Step 1: Book selection + overall reading progress + quick language switcher
+                        val totalRead = remember(readCountsByBook) { readCountsByBook.values.sum() }
+                        val overallTotal = 1189
+                        val overallFraction = (totalRead.toFloat() / overallTotal.toFloat()).coerceIn(0f, 1f)
+                        val overallPercent = (overallFraction * 100f).toInt()
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(s.booksTitle, style = MaterialTheme.typography.headlineSmall)
+                            IconButton(onClick = { showBookSheet = false }) {
+                                Icon(Icons.Default.Close, contentDescription = s.close)
+                            }
+                        }
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    val defaultCh = if (book.bookNumber == 23) 23 else 1
-                                    onSelectScripture(book.bookNumber, defaultCh, 1)
-                                    showBookSheet = false
+                                .padding(bottom = 8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = s.overallProgress,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "$totalRead / $overallTotal ($overallPercent%)",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = if (totalRead > 0) tokens.statusReady else tokens.sacredGold
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            LinearProgressIndicator(
+                                progress = { overallFraction },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp)),
+                                color = tokens.statusReady,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                            )
+                        }
+                        if (translations.isNotEmpty()) {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            ) {
+                                items(translations, key = { it.id }) { tr ->
+                                    val label = when {
+                                        tr.language.equals("ru", true) && tr.sourceFormat == "BUILT-IN" -> "Русский"
+                                        tr.language.equals("uk", true) && tr.sourceFormat == "BUILT-IN" -> "Українська"
+                                        tr.language.equals("en", true) && tr.sourceFormat == "BUILT-IN" -> "English"
+                                        else -> tr.shortCode
+                                    }
+                                    FilterChip(
+                                        selected = tr.id == readerTarget.translationId,
+                                        onClick = { onSwitchTranslation(tr.id) },
+                                        label = { Text(label) }
+                                    )
                                 }
-                                .padding(horizontal = 10.dp, vertical = 12.dp),
+                            }
+                        }
+                        OutlinedTextField(
+                            value = bookQuery,
+                            onValueChange = { bookQuery = it },
+                            placeholder = { Text(s.searchBookPlaceholder) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("bible_book_search_input"),
+                            trailingIcon = {
+                                if (bookQuery.isNotEmpty()) {
+                                    IconButton(onClick = { bookQuery = "" }) {
+                                        Icon(Icons.Default.Close, contentDescription = s.close)
+                                    }
+                                }
+                            }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item {
+                                FilterChip(
+                                    selected = filter == "CANON",
+                                    onClick = { filter = "CANON" },
+                                    label = { Text("${s.filterMainCanon} ($canonCount)") },
+                                    modifier = Modifier.testTag("filter_canon_chip")
+                                )
+                            }
+                            item {
+                                FilterChip(
+                                    selected = filter == "OLD",
+                                    onClick = { filter = "OLD" },
+                                    label = { Text("${s.filterOld} ($oldCount)") }
+                                )
+                            }
+                            item {
+                                FilterChip(
+                                    selected = filter == "NEW",
+                                    onClick = { filter = "NEW" },
+                                    label = { Text("${s.filterNew} ($newCount)") }
+                                )
+                            }
+                            item {
+                                FilterChip(
+                                    selected = filter == "EXTRA",
+                                    onClick = { filter = "EXTRA" },
+                                    label = { Text("${s.filterExtraBooks} ($extraCount)") },
+                                    modifier = Modifier.testTag("filter_extra_chip")
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            contentPadding = PaddingValues(bottom = 16.dp)
+                        ) {
+                            if (filter == "EXTRA") {
+                                item(key = "extra_info_banner") {
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = tokens.sacredGold.copy(alpha = 0.12f),
+                                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Text(
+                                                text = s.extraImportHint,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Spacer(Modifier.height(6.dp))
+                                            TextButton(
+                                                onClick = {
+                                                    showBookSheet = false
+                                                    onOpenImportSettings()
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(s.importFile, color = tokens.sacredGold, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    }
+                                }
+                                if (extraLoadedBooks.isNotEmpty()) {
+                                    item(key = "extra_loaded_header") {
+                                        Text(
+                                            text = "${s.extraLoadedHeader} (${extraLoadedBooks.size})",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = tokens.statusReady,
+                                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp, start = 4.dp)
+                                        )
+                                    }
+                                    items(extraLoadedBooks, key = { "ext_loaded_${it.bookNumber}" }) { book ->
+                                        BookPickerRowItem(
+                                            book = book,
+                                            loadedMax = loadedBookChapters[book.bookNumber] ?: 0,
+                                            readCountRaw = readCountsByBook[book.bookNumber] ?: 0,
+                                            activeLanguage = activeLanguage,
+                                            isCurrent = book.bookNumber == readerTarget.bookNumber,
+                                            onClick = { bookPickerSelectedBook = book }
+                                        )
+                                    }
+                                }
+                                if (extraImportBooks.isNotEmpty()) {
+                                    item(key = "extra_import_header") {
+                                        Text(
+                                            text = "${s.extraImportHeader} (${extraImportBooks.size})",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(top = 10.dp, bottom = 2.dp, start = 4.dp)
+                                        )
+                                    }
+                                    items(extraImportBooks, key = { "ext_imp_${it.bookNumber}" }) { book ->
+                                        BookPickerRowItem(
+                                            book = book,
+                                            loadedMax = 0,
+                                            readCountRaw = readCountsByBook[book.bookNumber] ?: 0,
+                                            activeLanguage = activeLanguage,
+                                            isCurrent = book.bookNumber == readerTarget.bookNumber,
+                                            onClick = { bookPickerSelectedBook = book }
+                                        )
+                                    }
+                                }
+                            } else {
+                                items(filteredBooks, key = { it.bookNumber }) { book ->
+                                    BookPickerRowItem(
+                                        book = book,
+                                        loadedMax = loadedBookChapters[book.bookNumber] ?: 0,
+                                        readCountRaw = readCountsByBook[book.bookNumber] ?: 0,
+                                        activeLanguage = activeLanguage,
+                                        isCurrent = book.bookNumber == readerTarget.bookNumber,
+                                        onClick = { bookPickerSelectedBook = book }
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        // Step 2: Chapter grid selection for chosen book
+                        val chosenLocalizedName = EthiopianCanonCatalog.displayName(chosen.bookNumber, activeLanguage, chosen.nameRu)
+                        val maxLoaded = loadedBookChapters[chosen.bookNumber] ?: 0
+                        val totalChapters = if (maxLoaded > 0) maxLoaded else chosen.chapterCount.coerceAtLeast(1)
+                        val loadedForCurrent = if (chosen.bookNumber == readerTarget.bookNumber && availableChapters.isNotEmpty()) {
+                            availableChapters.toSet()
+                        } else if (maxLoaded > 0) {
+                            (1..maxLoaded).toSet()
+                        } else {
+                            emptySet()
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "%02d".format(book.bookNumber),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.width(32.dp)
-                            )
+                            IconButton(onClick = { bookPickerSelectedBook = null }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "К списку книг")
+                            }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(book.nameRu, style = MaterialTheme.typography.titleMedium)
+                                Text(chosenLocalizedName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    "${book.nameEn} • ${book.category} • ${book.chapterCount} гл.",
+                                    text = if (maxLoaded > 0) "Выберите главу (1–$maxLoaded готово)" else "Эта книга пока не загружена",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            if (book.isExtendedCanon) {
-                                SacredPillBadge("Эфиоп.", tokens.sacredGold)
+                            IconButton(onClick = {
+                                showBookSheet = false
+                                bookPickerSelectedBook = null
+                            }) {
+                                Icon(Icons.Default.Close, contentDescription = "Закрыть")
+                            }
+                        }
+                        if (loadedForCurrent.isNotEmpty() && loadedForCurrent.size < totalChapters) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Загруженные сейчас главы отмечены точкой (остальные появятся после импорта полного файла).",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tokens.sacredGold
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(5),
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(bottom = 16.dp)
+                        ) {
+                            items((1..totalChapters).toList()) { ch ->
+                                val isCurrent = chosen.bookNumber == readerTarget.bookNumber && ch == readerTarget.chapter
+                                val isLoaded = ch in loadedForCurrent
+                                val isRead = (chosen.bookNumber to ch) in readChaptersSet
+                                Surface(
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clickable {
+                                            onSelectScripture(chosen.bookNumber, ch, 1)
+                                            showBookSheet = false
+                                            bookPickerSelectedBook = null
+                                        }
+                                        .testTag("pick_chapter_$ch"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = when {
+                                        isCurrent -> MaterialTheme.colorScheme.primary
+                                        isRead -> tokens.statusReady.copy(alpha = 0.22f)
+                                        isLoaded -> tokens.sacredGold.copy(alpha = 0.22f)
+                                        else -> MaterialTheme.colorScheme.surfaceContainer
+                                    }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(
+                                                text = ch.toString(),
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    fontWeight = if (isCurrent || isRead || isLoaded) FontWeight.Bold else FontWeight.Medium
+                                                ),
+                                                color = when {
+                                                    isCurrent -> MaterialTheme.colorScheme.onPrimary
+                                                    isRead -> tokens.statusReady
+                                                    isLoaded -> tokens.sacredGold
+                                                    else -> MaterialTheme.colorScheme.onSurface
+                                                },
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                        if (isRead && !isCurrent) {
+                                            Icon(
+                                                imageVector = Icons.Default.CheckCircle,
+                                                contentDescription = s.chapterReadDone,
+                                                tint = tokens.statusReady,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(3.dp)
+                                                    .size(11.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -679,7 +1075,7 @@ fun BibleReaderScreen(
         ) {
             var query by remember { mutableStateOf("") }
             Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.8f).padding(horizontal = 16.dp)) {
-                Text("Поиск по офлайн-Библии (FTS)", style = MaterialTheme.typography.headlineSmall)
+                Text(s.searchTitle, style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = query,
@@ -704,7 +1100,11 @@ fun BibleReaderScreen(
                         CircularProgressIndicator()
                     }
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp)
+                    ) {
                         items(searchResults, key = { it.id }) { res ->
                             SacredNeonCard(
                                 modifier = Modifier.clickable {
@@ -739,12 +1139,12 @@ fun BibleReaderScreen(
                         selected = tab == 0,
                         onClick = { tab = 0 },
                         shape = SegmentedButtonDefaults.itemShape(0, 2)
-                    ) { Text("Закладки (${bookmarks.size})") }
+                    ) { Text("${s.bookmarksTab} (${bookmarks.size})") }
                     SegmentedButton(
                         selected = tab == 1,
                         onClick = { tab = 1 },
                         shape = SegmentedButtonDefaults.itemShape(1, 2)
-                    ) { Text("История (${history.size})") }
+                    ) { Text("${s.historyTab} (${history.size})") }
                 }
                 Spacer(Modifier.height(12.dp))
                 if (tab == 0) {
@@ -753,7 +1153,11 @@ fun BibleReaderScreen(
                             Text("Закладок пока нет. Коснитесь иконки закладки у любого стиха.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } else {
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp)
+                        ) {
                             items(bookmarks, key = { it.id }) { bm ->
                                 SacredNeonCard(
                                     modifier = Modifier.clickable {
@@ -778,10 +1182,14 @@ fun BibleReaderScreen(
                 } else {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         if (history.isNotEmpty()) {
-                            TextButton(onClick = onClearHistory) { Text("Очистить историю") }
+                            TextButton(onClick = onClearHistory) { Text(s.clearHistory) }
                         }
                     }
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp)
+                    ) {
                         items(history, key = { it.id }) { h ->
                             Row(
                                 modifier = Modifier
@@ -809,34 +1217,37 @@ fun BibleReaderScreen(
     if (showReaderSettingsSheet) {
         ModalBottomSheet(onDismissRequest = { showReaderSettingsSheet = false }) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Настройки чтения", style = MaterialTheme.typography.headlineSmall)
+                Text(s.readerSettingsTitle, style = MaterialTheme.typography.headlineSmall)
 
-                Text("Перевод", style = MaterialTheme.typography.titleSmall)
+                Text(s.translationLabel, style = MaterialTheme.typography.titleSmall)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(translations, key = { it.id }) { tr ->
                         FilterChip(
                             selected = tr.id == preferences.activeTranslationId,
                             onClick = { onSwitchTranslation(tr.id) },
-                            label = { Text("${tr.shortCode} (${tr.verseCount} ст.)") }
+                            label = { Text("${tr.shortCode} (${tr.verseCount})") }
                         )
                     }
                 }
 
-                Text("Режим отображения", style = MaterialTheme.typography.titleSmall)
+                Text(s.modeLabel, style = MaterialTheme.typography.titleSmall)
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = preferences.bibleReadingMode == BibleReadingMode.CHAPTER,
                         onClick = { onSetReadingMode(BibleReadingMode.CHAPTER) },
                         shape = SegmentedButtonDefaults.itemShape(0, 2)
-                    ) { Text("Целая глава") }
+                    ) { Text(s.modeChapter) }
                     SegmentedButton(
                         selected = preferences.bibleReadingMode == BibleReadingMode.PASSAGE,
                         onClick = { onSetReadingMode(BibleReadingMode.PASSAGE) },
                         shape = SegmentedButtonDefaults.itemShape(1, 2)
-                    ) { Text("Отрывок") }
+                    ) { Text(s.modePassage) }
                 }
 
                 if (preferences.bibleReadingMode == BibleReadingMode.PASSAGE) {
@@ -850,13 +1261,13 @@ fun BibleReaderScreen(
                     }
                 }
 
-                Text("Шрифт", style = MaterialTheme.typography.titleSmall)
+                Text(s.fontLabel, style = MaterialTheme.typography.titleSmall)
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = preferences.bibleFontStyle == BibleFontStyle.SERIF,
                         onClick = { onSetFontStyle(BibleFontStyle.SERIF) },
                         shape = SegmentedButtonDefaults.itemShape(0, 2)
-                    ) { Text("Lora (книжный)") }
+                    ) { Text("Lora") }
                     SegmentedButton(
                         selected = preferences.bibleFontStyle == BibleFontStyle.SANS,
                         onClick = { onSetFontStyle(BibleFontStyle.SANS) },
@@ -864,9 +1275,9 @@ fun BibleReaderScreen(
                     ) { Text("Manrope") }
                 }
 
-                SliderSettingRow("Размер текста", "${preferences.bibleFontSizeSp.toInt()} sp", preferences.bibleFontSizeSp, 14f..30f, onSetFontSize)
-                SliderSettingRow("Межстрочный интервал", "%.1fx".format(preferences.bibleLineHeightMultiplier), preferences.bibleLineHeightMultiplier, 1.25f..2.2f, onSetLineHeight)
-                SliderSettingRow("Поля экрана", "${preferences.bibleHorizontalPaddingDp.toInt()} dp", preferences.bibleHorizontalPaddingDp, 10f..34f, onSetHorizontalPadding)
+                SliderSettingRow(s.textSizeLabel, "${preferences.bibleFontSizeSp.toInt()} sp", preferences.bibleFontSizeSp, 14f..30f, onSetFontSize)
+                SliderSettingRow(s.lineHeightLabel, "%.1fx".format(preferences.bibleLineHeightMultiplier), preferences.bibleLineHeightMultiplier, 1.25f..2.2f, onSetLineHeight)
+                SliderSettingRow(s.paddingLabel, "${preferences.bibleHorizontalPaddingDp.toInt()} dp", preferences.bibleHorizontalPaddingDp, 10f..34f, onSetHorizontalPadding)
                 HorizontalDivider()
                 Spacer(Modifier.height(12.dp))
             }
@@ -914,3 +1325,94 @@ private fun SliderSettingRow(
         Slider(value = value, onValueChange = onChange, valueRange = range)
     }
 }
+
+@Composable
+private fun BookPickerRowItem(
+    book: BibleBookEntity,
+    loadedMax: Int,
+    readCountRaw: Int,
+    activeLanguage: String,
+    isCurrent: Boolean,
+    onClick: () -> Unit
+) {
+    val tokens = LocalSacredNeon.current
+    val s = LocalAppStrings.current
+    val localizedName = EthiopianCanonCatalog.displayName(book.bookNumber, activeLanguage, book.nameRu)
+    val displayChapterCount = if (loadedMax > 0) loadedMax else book.chapterCount
+    val readCount = readCountRaw.coerceAtMost(displayChapterCount)
+    val bookProgress = if (displayChapterCount > 0) {
+        (readCount.toFloat() / displayChapterCount.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (isCurrent) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainer
+                }
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "%02d".format(book.bookNumber),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = if (loadedMax > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(30.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                localizedName,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (loadedMax > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                if (loadedMax > 0) {
+                    if (readCount > 0) "$readCount / $displayChapterCount ${s.chaptersUnit} • ${book.category}"
+                    else "${book.category} • $displayChapterCount ${s.chaptersUnit}"
+                } else "${book.category} • ${s.badgeImport}",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (readCount > 0 && readCount >= displayChapterCount) tokens.statusReady else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (readCount > 0) {
+                Spacer(Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = { bookProgress },
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                    color = tokens.statusReady,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                )
+            }
+        }
+        if (loadedMax > 0 && readCount >= displayChapterCount) {
+            Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = s.chapterReadDone,
+                tint = tokens.statusReady,
+                modifier = Modifier.size(18.dp)
+            )
+        } else if (book.isExtendedCanon) {
+            when {
+                loadedMax == 0 -> SacredPillBadge(s.badgeImport, MaterialTheme.colorScheme.onSurfaceVariant)
+                loadedMax < book.chapterCount -> SacredPillBadge(s.badgeExcerpt, tokens.sacredGold)
+                else -> SacredPillBadge(s.badgeOffline, tokens.statusReady)
+            }
+        }
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            Icons.AutoMirrored.Filled.ArrowForward,
+            contentDescription = s.selectBookOrChapter,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+

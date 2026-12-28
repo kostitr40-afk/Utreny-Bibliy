@@ -56,12 +56,14 @@ import com.example.data.prefs.ThemeMode
 import com.example.ui.components.ChristianCrossDivider
 import com.example.ui.components.SacredNeonCard
 import com.example.ui.components.SacredPillBadge
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalSacredNeon
 
 @Composable
 fun SettingsScreen(
     preferences: AppPreferences,
     translations: List<BibleTranslationEntity>,
+    onSetUiLanguage: (String, Boolean) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetNeonIntensity: (Float) -> Unit,
     onSetReadingNeonDimmer: (Float) -> Unit,
@@ -75,6 +77,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalSacredNeon.current
+    val s = LocalAppStrings.current
     var showImportGuide by remember { mutableStateOf(false) }
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -87,42 +90,70 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("Настройки", style = MaterialTheme.typography.displaySmall)
+            Text(s.settingsTitle, style = MaterialTheme.typography.displaySmall)
             Text(
-                "Гибкая настройка тем, неона, офлайн-Библии и порядка утренних блоков",
+                s.settingsSubtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
+        // === App Menu Language (RU / UK) ===
+        item {
+            SacredNeonCard(goldAccentBorder = true) {
+                Text(s.appLanguageTitle, style = MaterialTheme.typography.titleMedium, color = tokens.sacredGold)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    s.appLanguageSubtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = preferences.uiLanguage == "ru",
+                        onClick = { onSetUiLanguage("ru", true) },
+                        shape = SegmentedButtonDefaults.itemShape(0, 2),
+                        modifier = Modifier.testTag("ui_lang_ru_button")
+                    ) { Text("Русский", maxLines = 1) }
+                    SegmentedButton(
+                        selected = preferences.uiLanguage == "uk",
+                        onClick = { onSetUiLanguage("uk", true) },
+                        shape = SegmentedButtonDefaults.itemShape(1, 2),
+                        modifier = Modifier.testTag("ui_lang_uk_button")
+                    ) { Text("Українська", maxLines = 1) }
+                }
+            }
+        }
+
         // === Theme & Neon Glow Intensity ===
         item {
-            ChristianCrossDivider(label = "ВНЕШНИЙ ВИД")
+            ChristianCrossDivider(label = s.appearanceSection)
             Spacer(Modifier.height(8.dp))
             SacredNeonCard {
-                Text("Цветовая тема", style = MaterialTheme.typography.titleMedium)
+                Text(s.themeTitle, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = preferences.themeMode == ThemeMode.SYSTEM,
                         onClick = { onSetThemeMode(ThemeMode.SYSTEM) },
                         shape = SegmentedButtonDefaults.itemShape(0, 3)
-                    ) { Text("Система", maxLines = 1) }
+                    ) { Text(s.themeSystem, maxLines = 1) }
                     SegmentedButton(
                         selected = preferences.themeMode == ThemeMode.DARK,
                         onClick = { onSetThemeMode(ThemeMode.DARK) },
                         shape = SegmentedButtonDefaults.itemShape(1, 3)
-                    ) { Text("AMOLED", maxLines = 1) }
+                    ) { Text(s.themeDark, maxLines = 1) }
                     SegmentedButton(
                         selected = preferences.themeMode == ThemeMode.LIGHT,
                         onClick = { onSetThemeMode(ThemeMode.LIGHT) },
                         shape = SegmentedButtonDefaults.itemShape(2, 3)
-                    ) { Text("Светлая", maxLines = 1) }
+                    ) { Text(s.themeLight, maxLines = 1) }
                 }
 
                 Spacer(Modifier.height(14.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Интенсивность фиолетового неона", style = MaterialTheme.typography.bodyMedium)
+                    Text(s.neonIntensity, style = MaterialTheme.typography.bodyMedium)
                     Text("${(preferences.neonIntensity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
                 Slider(
@@ -132,7 +163,7 @@ fun SettingsScreen(
                 )
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Приглушение неона при чтении", style = MaterialTheme.typography.bodyMedium)
+                    Text(s.readingDimmer, style = MaterialTheme.typography.bodyMedium)
                     Text("${(preferences.readingNeonDimmer * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = tokens.sacredGold)
                 }
                 Slider(
@@ -143,9 +174,22 @@ fun SettingsScreen(
             }
         }
 
-        // === Offline Ethiopian Bible Translations & Import ===
+        // === Home Screen Widget Tip ===
         item {
-            ChristianCrossDivider(label = "ОФЛАЙН-БИБЛИЯ (81 КНИГА)")
+            SacredNeonCard {
+                Text(s.widgetTipTitle, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    s.widgetTipBody,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        // === Offline Bible Translations & Import ===
+        item {
+            ChristianCrossDivider(label = s.offlineBibleSection)
             Spacer(Modifier.height(8.dp))
             SacredNeonCard(goldAccentBorder = true) {
                 Row(
@@ -153,7 +197,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Переводы эфиопского канона", style = MaterialTheme.typography.titleMedium)
+                    Text(s.bundledTranslationsTitle, style = MaterialTheme.typography.titleMedium)
                     IconButton(onClick = { showImportGuide = true }) {
                         Icon(Icons.Default.HelpOutline, contentDescription = "Инструкция по импорту")
                     }
@@ -243,10 +287,10 @@ fun SettingsScreen(
 
         // === Reorderable Morning Blocks ===
         item {
-            ChristianCrossDivider(label = "УТРЕННИЕ БЛОКИ")
+            ChristianCrossDivider(label = s.morningBlocksSection)
             Spacer(Modifier.height(8.dp))
             SacredNeonCard {
-                Text("Порядок показа на экране «Утро»", style = MaterialTheme.typography.titleMedium)
+                Text(s.morningBlocksOrder, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
                 preferences.morningBlocks.forEachIndexed { idx, block ->
                     Row(
@@ -299,6 +343,20 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
+
+        item {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (s.langCode == "uk") {
+                    "Біблія вранці • версія ${com.example.BuildConfig.VERSION_NAME} (${com.example.BuildConfig.VERSION_CODE}) • безкоштовно і офлайн"
+                } else {
+                    "Библия утром • версия ${com.example.BuildConfig.VERSION_NAME} (${com.example.BuildConfig.VERSION_CODE}) • бесплатно и офлайн"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+            )
         }
     }
 

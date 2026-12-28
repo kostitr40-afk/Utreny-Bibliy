@@ -8,11 +8,17 @@ import com.example.data.prefs.AppPreferencesRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 class MorningBibleApp : Application() {
 
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _seedingStatus = MutableStateFlow<String?>(null)
+    val seedingStatus: StateFlow<String?> = _seedingStatus.asStateFlow()
 
     val database: MorningBibleDatabase by lazy {
         MorningBibleDatabase.getInstance(this)
@@ -33,7 +39,9 @@ class MorningBibleApp : Application() {
     override fun onCreate() {
         super.onCreate()
         appScope.launch {
-            database.ensureSeeded()
+            database.ensureSeeded(this@MorningBibleApp) { status ->
+                _seedingStatus.value = status
+            }
         }
     }
 }

@@ -46,6 +46,7 @@ class WorshipPlaybackService : MediaSessionService() {
 
     private var fadeJob: Job? = null
     private var sleepJob: Job? = null
+    private var progressJob: Job? = null
     private var targetVolume: Float = 0.7f
     private var isDucked: Boolean = false
     private var duckJob: Job? = null
@@ -75,8 +76,13 @@ class WorshipPlaybackService : MediaSessionService() {
         exo.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 WorshipAudioController.updateState {
-                    it.copy(isPlaying = isPlaying, isBuffering = false)
+                    it.copy(
+                        isPlaying = isPlaying,
+                        isBuffering = false,
+                        isLiveStream = exo.isCurrentMediaItemLive || exo.duration <= 0L
+                    )
                 }
+                if (isPlaying) startProgressPolling() else progressJob?.cancel()
                 updateForegroundNotification()
             }
 
@@ -253,19 +259,73 @@ class WorshipPlaybackService : MediaSessionService() {
                 startSleepTimer(minutes)
             }
 
+            ACTION_SEEK_TO -> {
+                val targetMs = intent.getLongExtra(EXTRA_SEEK_MS, 0L).coerceAtLeast(0L)
+                val exo = player ?: return START_STICKY
+                if (exo.isCurrentMediaItemSeekable && !exo.isCurrentMediaItemLive) {
+                    val safe = if (exo.duration > 0L) targetMs.coerceIn(0L, exo.duration) else targetMs
+                    exo.seekTo(safe)
+                    WorshipAudioController.updateState { it.copy(positionMs = safe) }
+                }
+            }
+
             ACTION_STOP -> {
                 fadeJob?.cancel()
                 duckJob?.cancel()
                 sleepJob?.cancel()
+                progressJob?.cancel()
                 player?.stop()
                 WorshipAudioController.updateState {
-                    it.copy(isPlaying = false, isBuffering = false, fadeInActive = false, sleepTimerRemainingSec = 0)
+                    it.copy(
+                        isPlaying = false,
+                        isBuffering = false,
+                        fadeInActive = false,
+                        sleepTimerRemainingSec = 0,
+                        positionMs = 0L,
+                        durationMs = 0L
+                    )
                 }
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
         }
         return START_STICKY
+    }
+
+    private fun startProgressPolling() {
+        progressJob?.cancel()
+        progressJob = serviceScope.launch {
+            var lastLive: Boolean? = null
+            while (true) {
+                val exo = player ?: break
+                val dur = exo.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+                val live = exo.isCurrentMediaItemLive || dur == 0L
+                if (!live) {
+                    val pos = exo.currentPosition.coerceAtLeast(0L)
+                    WorshipAudioController.updateState {
+                        it.copy(
+                            positionMs = pos,
+                            durationMs = dur,
+                            isLiveStream = false
+                        )
+                    }
+                    lastLive = false
+                    delay(500L)
+                } else {
+                    if (lastLive != true) {
+                        WorshipAudioController.updateState {
+                            it.copy(
+                                positionMs = 0L,
+                                durationMs = 0L,
+                                isLiveStream = true
+                            )
+                        }
+                        lastLive = true
+                    }
+                    delay(1500L)
+                }
+            }
+        }
     }
 
     private fun playUriInternal(uri: String, title: String, fadeInSeconds: Int) {
@@ -403,6 +463,7 @@ class WorshipPlaybackService : MediaSessionService() {
         fadeJob?.cancel()
         duckJob?.cancel()
         sleepJob?.cancel()
+        progressJob?.cancel()
         mediaSession?.release()
         mediaSession = null
         player?.release()
@@ -421,6 +482,7 @@ class WorshipPlaybackService : MediaSessionService() {
         const val ACTION_SET_VOLUME = "com.example.audio.ACTION_SET_VOLUME"
         const val ACTION_SET_DUCKING = "com.example.audio.ACTION_SET_DUCKING"
         const val ACTION_SET_SLEEP_TIMER = "com.example.audio.ACTION_SET_SLEEP_TIMER"
+        const val ACTION_SEEK_TO = "com.example.audio.ACTION_SEEK_TO"
 
         const val EXTRA_URI = "extra_uri"
         const val EXTRA_TITLE = "extra_title"
@@ -431,5 +493,6 @@ class WorshipPlaybackService : MediaSessionService() {
         const val EXTRA_FALLBACK_URI = "extra_fallback_uri"
         const val EXTRA_FALLBACK_NAME = "extra_fallback_name"
         const val EXTRA_SLEEP_MIN = "extra_sleep_min"
+        const val EXTRA_SEEK_MS = "extra_seek_ms"
     }
 }

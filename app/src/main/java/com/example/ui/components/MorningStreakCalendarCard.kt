@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -109,7 +111,7 @@ fun MorningStreakCalendarCard(
         goldAccentBorder = todayFeast.isMajorFeast || isTodayCompleted,
         ornateCorners = true
     ) {
-        // Feast Header Row
+        // Compact Feast Header + Mini Streak Pills on one tight layout
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -121,7 +123,7 @@ fun MorningStreakCalendarCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(30.dp)
                         .clip(CircleShape)
                         .background(
                             (if (todayFeast.isMajorFeast) tokens.sacredGold else MaterialTheme.colorScheme.primary)
@@ -131,14 +133,17 @@ fun MorningStreakCalendarCard(
                 ) {
                     SmallCrossGlyph(
                         color = if (todayFeast.isMajorFeast) tokens.sacredGold else MaterialTheme.colorScheme.primary,
-                        size = 15.dp
+                        size = 13.dp
                     )
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = todayFeast.title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = LoraFontFamily),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = LoraFontFamily,
+                            fontWeight = FontWeight.SemiBold
+                        ),
                         color = if (todayFeast.isMajorFeast) tokens.sacredGold else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -147,7 +152,7 @@ fun MorningStreakCalendarCard(
                         text = todayFeast.subtitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -164,12 +169,12 @@ fun MorningStreakCalendarCard(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(6.dp))
 
-        // Streak counters row
+        // Ultra-compact Streak & Record strip (leaves plenty of room for the calendar)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             StreakStatChip(
                 icon = Icons.Default.LocalFireDepartment,
@@ -187,9 +192,9 @@ fun MorningStreakCalendarCard(
             )
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
-        // 7-day interactive completion strip
+        // 7-day interactive completion strip with clear, high-contrast date numbers
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -198,35 +203,38 @@ fun MorningStreakCalendarCard(
             last7Days.forEach { day ->
                 val dotBg = when {
                     day.isCompleted -> tokens.sacredGold
-                    day.isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                    day.isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
                     else -> MaterialTheme.colorScheme.surfaceContainerHigh
                 }
                 val dotBorder = when {
                     day.isToday -> MaterialTheme.colorScheme.primary
-                    day.feast?.isMajorFeast == true -> tokens.sacredGold.copy(alpha = 0.65f)
-                    else -> Color.Transparent
+                    day.feast?.isMajorFeast == true -> tokens.sacredGold.copy(alpha = 0.7f)
+                    else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
                 }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
+                        .weight(1f)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { showCalendarDialog = true }
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .padding(vertical = 2.dp)
                 ) {
                     Text(
                         text = day.dayLabel,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                         color = if (day.isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Normal
+                        fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1,
+                        softWrap = false
                     )
                     Spacer(Modifier.height(4.dp))
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .background(dotBg)
                             .border(
-                                width = if (dotBorder != Color.Transparent) 1.5.dp else 0.dp,
+                                width = if (day.isToday || day.feast?.isMajorFeast == true) 1.5.dp else 1.dp,
                                 color = dotBorder,
                                 shape = CircleShape
                             ),
@@ -237,33 +245,37 @@ fun MorningStreakCalendarCard(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Утро завершено",
                                 tint = Color(0xFF1A1025),
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         } else {
                             Text(
                                 text = day.dayOfMonth.toString(),
-                                style = MaterialTheme.typography.labelSmall.copy(
+                                style = MaterialTheme.typography.labelMedium.copy(
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp
+                                    fontSize = 13.sp,
+                                    fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Medium
                                 ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (day.isToday) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
                     Spacer(Modifier.height(3.dp))
                     Box(
                         modifier = Modifier
-                            .size(4.dp)
+                            .size(5.dp)
                             .clip(CircleShape)
                             .background(
-                                if (day.feast != null) tokens.sacredGold.copy(alpha = 0.9f) else Color.Transparent
+                                if (day.feast != null) tokens.sacredGold else Color.Transparent
                             )
                     )
                 }
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
         // Action row: Amen check-in + Calendar
         Row(
@@ -287,18 +299,18 @@ fun MorningStreakCalendarCard(
                 if (isTodayCompleted) {
                     Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Аминь • утро завершено", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Аминь • готово", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else {
                     SmallCrossGlyph(color = buttonContent, size = 13.dp)
                     Spacer(Modifier.width(6.dp))
-                    Text("Аминь — утро завершено", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Аминь — готово", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             OutlinedButton(
                 onClick = { showCalendarDialog = true },
                 modifier = Modifier.height(48.dp).testTag("calendar_dialog_button")
             ) {
-                Text("Календарь")
+                Text("Календарь", maxLines = 1, softWrap = false)
             }
         }
     }
@@ -323,31 +335,35 @@ private fun StreakStatChip(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(10.dp),
         color = accent.copy(alpha = 0.11f),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.25f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Column {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = accent
-                )
-            }
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = "$label:",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = accent,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }
@@ -374,82 +390,116 @@ private fun ChristianCalendarMonthDialog(
         ChristianCalendarHelper.buildMonthCells(displayedYear, displayedMonth, completedDateKeys)
     }
 
-    AlertDialog(
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .padding(vertical = 16.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, tokens.sacredGold.copy(alpha = 0.35f))
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                IconButton(onClick = {
-                    if (displayedMonth == 0) {
-                        displayedMonth = 11
-                        displayedYear--
-                    } else {
-                        displayedMonth--
-                    }
-                    selectedCell = null
-                }) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Предыдущий месяц")
-                }
-                Text(
-                    text = monthTitle,
-                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = LoraFontFamily),
-                    textAlign = TextAlign.Center
-                )
-                IconButton(onClick = {
-                    if (displayedMonth == 11) {
-                        displayedMonth = 0
-                        displayedYear++
-                    } else {
-                        displayedMonth++
-                    }
-                    selectedCell = null
-                }) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Следующий месяц")
-                }
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Серия: $currentStreak дн. • Рекорд: $bestStreak дн. • Всего: ${completedDateKeys.size}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // Month navigation header
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    IconButton(onClick = {
+                        if (displayedMonth == 0) {
+                            displayedMonth = 11
+                            displayedYear--
+                        } else {
+                            displayedMonth--
+                        }
+                        selectedCell = null
+                    }) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Предыдущий месяц")
+                    }
+                    Text(
+                        text = monthTitle,
+                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = LoraFontFamily),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
+                    )
+                    IconButton(onClick = {
+                        if (displayedMonth == 11) {
+                            displayedMonth = 0
+                            displayedYear++
+                        } else {
+                            displayedMonth++
+                        }
+                        selectedCell = null
+                    }) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Следующий месяц")
+                    }
+                }
+
+                // Compact streak summary line
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    StreakStatChip(
+                        icon = Icons.Default.LocalFireDepartment,
+                        label = "Серия",
+                        value = "$currentStreak дн.",
+                        accent = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StreakStatChip(
+                        icon = Icons.Default.WorkspacePremium,
+                        label = "Рекорд",
+                        value = "$bestStreak дн.",
+                        accent = tokens.sacredGold,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
                 // Weekday labels (Mon-Sun)
                 Row(modifier = Modifier.fillMaxWidth()) {
                     listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach { d ->
                         Text(
                             text = d,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
-                // Month grid
+
+                // Spacious month grid with guaranteed visible numbers
                 val rows = cells.chunked(7)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     rows.forEach { week ->
-                        Row(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             for (i in 0 until 7) {
                                 val cell = week.getOrNull(i)
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .aspectRatio(1f)
-                                        .padding(2.dp),
+                                        .height(44.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (cell != null) {
                                         val isSelected = selectedCell?.dateKey == cell.dateKey
                                         val bg = when {
-                                            cell.isCompleted -> tokens.sacredGold.copy(alpha = 0.85f)
+                                            cell.isCompleted -> tokens.sacredGold
                                             isSelected -> MaterialTheme.colorScheme.primaryContainer
                                             else -> Color.Transparent
                                         }
@@ -460,8 +510,7 @@ private fun ChristianCalendarMonthDialog(
                                         }
                                         Box(
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .aspectRatio(1f)
+                                                .size(40.dp)
                                                 .clip(CircleShape)
                                                 .background(bg)
                                                 .border(
@@ -472,18 +521,25 @@ private fun ChristianCalendarMonthDialog(
                                                 .clickable { selectedCell = cell },
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center
+                                            ) {
                                                 Text(
                                                     text = cell.dayOfMonth.toString(),
-                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                    style = MaterialTheme.typography.labelMedium.copy(
                                                         fontFamily = JetBrainsMonoFontFamily,
-                                                        fontWeight = if (cell.isToday || cell.isCompleted) FontWeight.Bold else FontWeight.Normal
+                                                        fontSize = 13.sp,
+                                                        fontWeight = if (cell.isToday || cell.isCompleted) FontWeight.Bold else FontWeight.Medium
                                                     ),
                                                     color = when {
                                                         cell.isCompleted -> Color(0xFF1A1025)
                                                         cell.feast?.isMajorFeast == true -> tokens.sacredGold
                                                         else -> MaterialTheme.colorScheme.onSurface
-                                                    }
+                                                    },
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    textAlign = TextAlign.Center
                                                 )
                                                 if (cell.feast != null) {
                                                     Box(
@@ -508,7 +564,7 @@ private fun ChristianCalendarMonthDialog(
                 selectedCell?.let { cell ->
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(10.dp)) {
@@ -528,29 +584,32 @@ private fun ChristianCalendarMonthDialog(
                     }
                 }
 
-                // Legend
+                // Legend + Close
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(tokens.sacredGold))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Праздник / серия", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(tokens.sacredGold))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Праздник / серия", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Сегодня", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Сегодня", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = onDismiss) {
+                        Text("Закрыть")
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Закрыть")
-            }
         }
-    )
+    }
 }

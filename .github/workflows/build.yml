@@ -27,28 +27,37 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
+      - name: Ensure Android SDK 37 is installed
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" || sdkmanager "platforms;android-37" "build-tools;37.0.0" || true
+
       - name: Cache Gradle packages
         uses: gradle/actions/setup-gradle@v4
 
       - name: Ensure gradlew is executable
         run: chmod +x ./gradlew
 
-      - name: Generate debug signing key (if missing)
+      - name: Restore or generate debug signing key
         run: |
           if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v \
-              -storepass android \
-              -keypass android \
-              -alias androiddebugkey \
-              -keystore debug.keystore \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v \
+                -storepass android \
+                -keypass android \
+                -alias androiddebugkey \
+                -keystore debug.keystore \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
           fi
 
       - name: Build Universal Debug APK (Android 7.0+ / 32-bit & 64-bit)
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: ./gradlew :app:assembleDebug --stacktrace --no-configuration-cache
 
       - name: Prepare direct MorningBible.apk
         run: cp app/build/outputs/apk/debug/app-debug.apk MorningBible.apk
@@ -67,7 +76,7 @@ jobs:
           name: "Библия утром v1.1 — Скачать APK"
           body: |
             Нажмите на файл **MorningBible.apk** ниже, чтобы скачать и установить приложение прямо на телефон.
-            - Версия **1.1** (код `2`): планы чтения, прогресс по главам и книгам, виджет «Стих дня», переключатель меню RU/UK, отдельные доп. книги 81-канона и мгновенный запуск прославления.
+            - Версия **1.1** (код `3`): исправлена загрузка **полных** офлайн-Библий внутри APK — русская (78 книг, 37 098 стихов + эфиопские отрывки) и українська (66 книг, 31 050 стихов), планы чтения, прогресс по главам и книгам, виджет «Стих дня», меню RU/UK и быстрое прославление.
             - Совместимо с простыми и старыми телефонами (Android 7.0 и выше, 32-бит и 64-бит).
             - Работает полностью бесплатно и офлайн.
           files: MorningBible.apk

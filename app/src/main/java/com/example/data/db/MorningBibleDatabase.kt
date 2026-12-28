@@ -37,6 +37,7 @@ abstract class MorningBibleDatabase : RoomDatabase() {
         context: Context,
         onStatus: ((String?) -> Unit)? = null
     ) = withContext(Dispatchers.IO) {
+        try {
         val dao = bibleDao()
         val expectedBookCount = EthiopianCanonCatalog.allBooks.size
 
@@ -185,7 +186,9 @@ abstract class MorningBibleDatabase : RoomDatabase() {
             )
         }
 
-        onStatus?.invoke(null)
+        } finally {
+            onStatus?.invoke(null)
+        }
     }
 
     companion object {

@@ -4,15 +4,20 @@ import android.content.Context
 import com.example.data.db.BibleDao
 import com.example.data.db.BibleTranslationEntity
 import com.example.data.db.BibleVerseEntity
+import java.io.BufferedInputStream
 import java.io.BufferedReader
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.util.zip.GZIPInputStream
 
 /**
- * Low-memory streaming loader for gzipped TSV Bibles bundled in app assets.
+ * Low-memory streaming loader for full Bibles bundled in app assets.
  * Format: `bookNumber\tchapter\tverse\ttext\n` (UTF-8).
- * Inserts rows in small batches so even older Android 7.0 devices with 1–2 GB RAM
- * finish seeding smoothly without memory spikes.
+ *
+ * IMPORTANT: Android's AAPT2 automatically decompresses `.gz` files inside `assets/`
+ * and strips the `.gz` extension during APK packaging. This loader therefore resolves
+ * both `.tsv` and `.tsv.gz` names and auto-detects gzip magic bytes (0x1F, 0x8B) so
+ * both full Russian and Ukrainian Bibles always load 100% offline on every device.
  */
 object BundledBibleLoader {
 
@@ -22,10 +27,33 @@ object BundledBibleLoader {
 
     private const val BATCH_SIZE = 1000
 
+    fun resolveAssetName(context: Context, assetName: String): String? {
+        val list = runCatching { context.assets.list("")?.toSet() }.getOrNull() ?: return null
+        val withoutGz = assetName.removeSuffix(".gz")
+        val withGz = if (assetName.endsWith(".gz")) assetName else "$assetName.gz"
+        return when {
+            withoutGz in list -> withoutGz
+            withGz in list -> withGz
+            assetName in list -> assetName
+            else -> null
+        }
+    }
+
     fun assetExists(context: Context, assetName: String): Boolean {
-        return runCatching {
-            context.assets.list("")?.contains(assetName) == true
-        }.getOrDefault(false)
+        return resolveAssetName(context, assetName) != null
+    }
+
+    private fun openPlainOrGzip(rawStream: InputStream): InputStream {
+        val buffered = BufferedInputStream(rawStream, 16 * 1024)
+        buffered.mark(2)
+        val b1 = buffered.read()
+        val b2 = buffered.read()
+        buffered.reset()
+        return if (b1 == 0x1F && b2 == 0x8B) {
+            GZIPInputStream(buffered)
+        } else {
+            buffered
+        }
     }
 
     suspend fun loadIntoDatabase(
@@ -36,6 +64,8 @@ object BundledBibleLoader {
         extraVerses: List<BibleVerseEntity> = emptyList(),
         onProgress: ((loadedCount: Int) -> Unit)? = null
     ): Int {
+        val resolvedName = resolveAssetName(context, assetName)
+            ?: error("Bundled Bible asset not found: $assetName")
         val books = EthiopianCanonCatalog.toEntities(translation.id)
         dao.resetTranslationShell(translation.copy(bookCount = books.size, verseCount = 0), books)
 
@@ -43,9 +73,9 @@ object BundledBibleLoader {
         var totalCount = 0
         val loadedBooks = HashSet<Int>()
 
-        context.assets.open(assetName).use { rawStream ->
-            GZIPInputStream(rawStream).use { gzipStream ->
-                BufferedReader(InputStreamReader(gzipStream, Charsets.UTF_8), 16 * 1024).use { reader ->
+        context.assets.open(resolvedName).use { rawStream ->
+            openPlainOrGzip(rawStream).use { dataStream ->
+                BufferedReader(InputStreamReader(dataStream, Charsets.UTF_8), 16 * 1024).use { reader ->
                     var line = reader.readLine()
                     while (line != null) {
                         val firstTab = line.indexOf('\t')

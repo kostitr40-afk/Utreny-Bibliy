@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.morningbible.kvrnxb"
     minSdk = 24
     targetSdk = 37
-    versionCode = 8
-    versionName = "1.5"
+    versionCode = 10
+    versionName = "1.5.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -92,7 +92,8 @@ dependencies {
   // implementation(libs.androidx.camera.lifecycle)
   // implementation(libs.androidx.camera.view)
   implementation(libs.androidx.compose.material.icons.core)
-  implementation(libs.androidx.compose.material.icons.extended)
+  // Removed 41 MB unused icon set (only the 42 used vectors are bundled in AppExtendedIcons.kt)
+  // implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.graphics)

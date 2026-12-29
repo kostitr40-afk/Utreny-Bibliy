@@ -3,10 +3,10 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // === ТЁМНАЯ ТЕМА 3D (Глубокий космос + Приподнятый бархатный индиго + Неон) ===
-val AmoledBackground = Color(0xFF0A0614)
-val AmoledSurface = Color(0xFF140D26)
-val AmoledCard = Color(0xFF20153A)
-val AmoledCardElevated = Color(0xFF2C1E50)
+val AmoledBackground = Color(0xFF07040E)
+val AmoledSurface = Color(0xFF120B22)
+val AmoledCard = Color(0xFF231744)
+val AmoledCardElevated = Color(0xFF31215B)
 val NeonPurplePrimary = Color(0xFFB73DFF)
 val NeonOrchidSecondary = Color(0xFFE368FF)
 val NeonDeepViolet = Color(0xFF7C00FF)

@@ -308,15 +308,15 @@ fun WorshipMusicScreen(
                             textAlign = TextAlign.Center
                         )
                         if (playerState.canRetryStream) {
-                            Spacer(Modifier.height(6.dp))
-                            OutlinedButton(
+                            Spacer(Modifier.height(4.dp))
+                            SacredCompactButton(
+                                text = s.retryButton,
+                                icon = Icons.Default.Refresh,
+                                style = CompactButtonStyle.OUTLINED,
+                                visualHeight = 33.dp,
                                 onClick = onRetryStream,
-                                modifier = Modifier.testTag("worship_retry_stream_button")
-                            ) {
-                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(s.retryButton)
-                            }
+                                testTag = "worship_retry_stream_button"
+                            )
                         }
                     }
                 }
@@ -751,12 +751,13 @@ fun WorshipMusicScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(Modifier.width(8.dp))
-                            OutlinedButton(
+                            SacredCompactButton(
+                                text = s.ownFileLabel,
+                                style = CompactButtonStyle.OUTLINED,
+                                visualHeight = 32.dp,
                                 onClick = { fallbackAudioLauncher.launch(arrayOf("audio/*")) },
-                                modifier = Modifier.testTag("pick_fallback_audio_button")
-                            ) {
-                                Text(s.ownFileLabel)
-                            }
+                                testTag = "pick_fallback_audio_button"
+                            )
                         }
                     }
                 }

@@ -451,20 +451,28 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                             color = Color(0xFFD5C4F2),
                             textAlign = TextAlign.Center
                         )
-                        Spacer(Modifier.height(12.dp))
-                        Button(
+                        Spacer(Modifier.height(8.dp))
+                        com.example.ui.components.SacredCompactButton(
+                            text = "Начать чтение Писания",
+                            style = com.example.ui.components.CompactButtonStyle.PRIMARY,
+                            fullWidthPill = true,
+                            visualHeight = 38.dp,
                             onClick = { viewModel.dismissAlarmOverlay(openBible = true) },
-                            modifier = Modifier.fillMaxWidth().height(52.dp).testTag("alarm_overlay_open_bible")
-                        ) {
-                            Text("Начать чтение Писания")
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            OutlinedButton(onClick = { viewModel.snoozeMorningAlarm() }) {
-                                Text("Ещё 5 мин")
-                            }
-                            OutlinedButton(onClick = { viewModel.dismissAlarmOverlay(openBible = false) }) {
-                                Text("На экран «Утро»")
-                            }
+                            testTag = "alarm_overlay_open_bible"
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            com.example.ui.components.SacredCompactButton(
+                                text = "Ещё 5 мин",
+                                style = com.example.ui.components.CompactButtonStyle.OUTLINED,
+                                visualHeight = 35.dp,
+                                onClick = { viewModel.snoozeMorningAlarm() }
+                            )
+                            com.example.ui.components.SacredCompactButton(
+                                text = "На экран «Утро»",
+                                style = com.example.ui.components.CompactButtonStyle.OUTLINED,
+                                visualHeight = 35.dp,
+                                onClick = { viewModel.dismissAlarmOverlay(openBible = false) }
+                            )
                         }
                     }
                 }
@@ -528,49 +536,54 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                     text = {
                         Column(
                             modifier = Modifier.verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
                                 text = if (hasActiveAlarm) appStrings.exitKeepAlarmBody else appStrings.exitDialogBody,
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             if (hasActiveAlarm) {
-                                Button(
+                                com.example.ui.components.SacredCompactButton(
+                                    text = appStrings.exitKeepAndClose,
+                                    style = com.example.ui.components.CompactButtonStyle.PRIMARY,
+                                    fullWidthPill = true,
+                                    visualHeight = 36.dp,
                                     onClick = {
                                         showExitDialog = false
                                         viewModel.stopAllAudioForExit()
                                         (rootContext as? Activity)?.finishAffinity()
                                     },
-                                    modifier = Modifier.fillMaxWidth().testTag("exit_keep_alarm_button")
-                                ) {
-                                    Text(appStrings.exitKeepAndClose)
-                                }
-                                OutlinedButton(
+                                    testTag = "exit_keep_alarm_button"
+                                )
+                                com.example.ui.components.SacredCompactButton(
+                                    text = appStrings.exitDisableAndClose,
+                                    style = com.example.ui.components.CompactButtonStyle.OUTLINED,
+                                    fullWidthPill = true,
+                                    visualHeight = 36.dp,
                                     onClick = {
                                         showExitDialog = false
                                         viewModel.disableAllAlarms()
                                         viewModel.stopAllAudioForExit()
                                         (rootContext as? Activity)?.finishAffinity()
                                     },
-                                    modifier = Modifier.fillMaxWidth().testTag("exit_disable_alarm_button")
-                                ) {
-                                    Text(appStrings.exitDisableAndClose)
-                                }
+                                    testTag = "exit_disable_alarm_button"
+                                )
                             }
                         }
                     },
                     confirmButton = {
                         if (!hasActiveAlarm) {
-                            Button(
+                            com.example.ui.components.SacredCompactButton(
+                                text = appStrings.exitConfirm,
+                                style = com.example.ui.components.CompactButtonStyle.PRIMARY,
+                                visualHeight = 34.dp,
                                 onClick = {
                                     showExitDialog = false
                                     viewModel.stopAllAudioForExit()
                                     (rootContext as? Activity)?.finishAffinity()
                                 },
-                                modifier = Modifier.testTag("exit_confirm_button")
-                            ) {
-                                Text(appStrings.exitConfirm)
-                            }
+                                testTag = "exit_confirm_button"
+                            )
                         }
                     },
                     dismissButton = {

@@ -18,8 +18,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- Guided OxygenOS battery optimization exemption request -->
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Battery settings opened via ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS (no restricted permission needed) -->
 
     <!-- Broad compatibility for older/simple Android devices -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />

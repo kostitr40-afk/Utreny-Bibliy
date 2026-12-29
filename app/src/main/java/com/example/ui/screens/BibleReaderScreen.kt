@@ -478,14 +478,18 @@ fun BibleReaderScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onSelectScripture(23, 23, 1) }) {
-                            Text(s.jumpPsalm23)
-                        }
-                        OutlinedButton(onClick = onOpenImportSettings) {
-                            Text(s.importFile)
-                        }
+                        SacredCompactButton(
+                            text = s.jumpPsalm23,
+                            style = CompactButtonStyle.PRIMARY,
+                            onClick = { onSelectScripture(23, 23, 1) }
+                        )
+                        SacredCompactButton(
+                            text = s.importFile,
+                            style = CompactButtonStyle.OUTLINED,
+                            onClick = onOpenImportSettings
+                        )
                     }
                 }
             }

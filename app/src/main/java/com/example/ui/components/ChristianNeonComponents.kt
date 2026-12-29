@@ -81,16 +81,16 @@ fun SacredNeonCard(
     val borderBrush = when {
         tokens.isFlat -> Brush.verticalGradient(
             listOf(
-                if (goldAccentBorder) tokens.sacredGold.copy(alpha = 0.40f) else MaterialTheme.colorScheme.outline,
-                if (goldAccentBorder) tokens.sacredGold.copy(alpha = 0.40f) else MaterialTheme.colorScheme.outline
+                if (goldAccentBorder) tokens.sacredGold.copy(alpha = 0.42f) else MaterialTheme.colorScheme.outline,
+                if (goldAccentBorder) tokens.sacredGold.copy(alpha = 0.42f) else MaterialTheme.colorScheme.outline
             )
         )
         tokens.isDark -> Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = (0.28f + 0.14f * effectiveAlpha).coerceIn(0.20f, 0.44f)),
-                accent.copy(alpha = (0.34f + 0.36f * effectiveAlpha).coerceIn(0.22f, 0.72f)),
-                Color(0xFF120A22).copy(alpha = 0.85f),
-                Color.Black.copy(alpha = 0.90f)
+                Color.White.copy(alpha = (0.36f + 0.16f * effectiveAlpha).coerceIn(0.28f, 0.56f)),
+                accent.copy(alpha = (0.42f + 0.34f * effectiveAlpha).coerceIn(0.28f, 0.78f)),
+                Color(0xFF0C0618).copy(alpha = 0.92f),
+                Color.Black
             )
         )
         else -> Brush.verticalGradient(
@@ -112,9 +112,9 @@ fun SacredNeonCard(
         )
         tokens.isDark -> Brush.verticalGradient(
             listOf(
-                Color(0xFF2D1F52),
-                Color(0xFF20153B),
-                Color(0xFF140C28)
+                Color(0xFF34235E),
+                Color(0xFF231744),
+                Color(0xFF160E2E)
             )
         )
         else -> Brush.verticalGradient(
@@ -128,37 +128,46 @@ fun SacredNeonCard(
 
     val topSheenColor = when {
         tokens.isFlat -> Color.Transparent
-        tokens.isDark -> Color.White.copy(alpha = 0.26f)
+        tokens.isDark -> Color.White.copy(alpha = 0.34f)
         else -> Color.White.copy(alpha = 0.96f)
     }
     val bottomRimColor = when {
         tokens.isFlat -> Color.Transparent
-        tokens.isDark -> Color.Black.copy(alpha = 0.72f)
+        tokens.isDark -> Color.Black.copy(alpha = 0.82f)
         else -> Color(0xFF8B6AB8).copy(alpha = 0.48f)
     }
 
+    val outerLedgePadding = if (tokens.isDark && !tokens.isFlat) 3.dp else 0.dp
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .padding(bottom = outerLedgePadding)
             .drawBehind {
                 if (tokens.isFlat) return@drawBehind
                 if (tokens.isDark) {
-                    // Visible dark-mode 3D plinth: deep grounded shadow + colored ambient bottom glow
-                    drawRoundRect(
-                        color = Color.Black.copy(alpha = 0.56f),
-                        topLeft = Offset(0.dp.toPx(), 4.dp.toPx()),
-                        size = Size(size.width, size.height + 2.dp.toPx()),
-                        cornerRadius = CornerRadius(cornerRadius.toPx() + 1.dp.toPx())
-                    )
-                    if (effectiveAlpha > 0.08f) {
-                        val haloColor = if (goldAccentBorder) tokens.sacredGold else tokens.glowPrimary
+                    // Visible dark-mode 3D extruded plinth + soft neon underglow
+                    val haloColor = if (goldAccentBorder) tokens.sacredGold else tokens.glowPrimary
+                    if (effectiveAlpha > 0.05f) {
                         drawRoundRect(
-                            color = haloColor.copy(alpha = 0.16f * effectiveAlpha),
+                            color = haloColor.copy(alpha = 0.22f * effectiveAlpha),
                             topLeft = Offset(-2.dp.toPx(), -1.5.dp.toPx()),
-                            size = Size(size.width + 4.dp.toPx(), size.height + 4.dp.toPx()),
+                            size = Size(size.width + 4.dp.toPx(), size.height + 6.dp.toPx()),
                             cornerRadius = CornerRadius(cornerRadius.toPx() + 3.dp.toPx())
                         )
                     }
+                    // Thick tactile 3D bottom ledge so card visibly pops upward off the dark screen
+                    drawRoundRect(
+                        color = Color(0xFF06030C),
+                        topLeft = Offset(0.dp.toPx(), 3.5.dp.toPx()),
+                        size = Size(size.width, size.height + 1.dp.toPx()),
+                        cornerRadius = CornerRadius(cornerRadius.toPx())
+                    )
+                    drawRoundRect(
+                        color = haloColor.copy(alpha = 0.32f),
+                        topLeft = Offset(2.dp.toPx(), 3.dp.toPx()),
+                        size = Size(size.width - 4.dp.toPx(), size.height),
+                        cornerRadius = CornerRadius(cornerRadius.toPx())
+                    )
                 } else {
                     // Raised 3D pillowy light-mode under-shadow + bright top edge
                     drawRoundRect(
@@ -178,11 +187,11 @@ fun SacredNeonCard(
         shape = shape,
         color = Color.Transparent,
         tonalElevation = if (tokens.isFlat) 0.dp else if (tokens.isDark) 4.dp else 4.dp,
-        shadowElevation = if (tokens.isFlat) 0.dp else if (tokens.isDark) 8.dp else 10.dp,
+        shadowElevation = if (tokens.isFlat) 0.dp else if (tokens.isDark) 10.dp else 10.dp,
         border = BorderStroke(
             width = when {
                 tokens.isFlat -> 1.dp
-                tokens.isDark -> 1.35.dp
+                tokens.isDark -> 1.5.dp
                 else -> 1.65.dp
             },
             brush = borderBrush

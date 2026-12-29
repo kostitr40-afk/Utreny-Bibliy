@@ -263,7 +263,7 @@ fun MorningHomeScreen(
                                         fontWeight = FontWeight.SemiBold
                                     ),
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2
+                                    maxLines = 3
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
@@ -275,24 +275,23 @@ fun MorningHomeScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1
                                 )
-                                Spacer(Modifier.height(2.dp))
-                                SurfaceBadgeButton(
-                                    icon = Icons.Default.Alarm,
-                                    text = if (nextAlarm != null) {
-                                        "%02d:%02d • %s".format(
-                                            nextAlarm.hour,
-                                            nextAlarm.minute,
-                                            AlarmScheduler.formatDaysMask(nextAlarm.daysMask)
-                                        )
-                                    } else {
-                                        s.setupAlarm
-                                    },
-                                    onClick = onOpenAlarmTab
-                                )
                             }
-                            Spacer(Modifier.width(4.dp))
-                            ChristianDawnCrossArt(size = 102.dp, animate = true)
+                            Spacer(Modifier.width(6.dp))
+                            ChristianDawnCrossArt(size = 104.dp, animate = true)
                         }
+                        SurfaceBadgeButton(
+                            icon = Icons.Default.Alarm,
+                            text = if (nextAlarm != null) {
+                                "%02d:%02d • %s".format(
+                                    nextAlarm.hour,
+                                    nextAlarm.minute,
+                                    AlarmScheduler.formatDaysMask(nextAlarm.daysMask)
+                                )
+                            } else {
+                                s.setupAlarm
+                            },
+                            onClick = onOpenAlarmTab
+                        )
                     }
                 }
             }
@@ -440,8 +439,7 @@ fun MorningHomeScreen(
                         Text(
                             text = if (playerState.currentUri.isNotBlank()) playerState.currentTitle else s.musicDefaultTitle,
                             style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2
                         )
                         Text(
                             text = when {
@@ -453,8 +451,7 @@ fun MorningHomeScreen(
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2
                         )
                     }
                     Spacer(Modifier.width(6.dp))
@@ -769,7 +766,9 @@ private fun DevotionalVerseCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(end = 8.dp)
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
             ) {
                 Icon(icon, contentDescription = null, tint = badgeColor, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -778,12 +777,9 @@ private fun DevotionalVerseCard(
                     style = MaterialTheme.typography.titleSmall,
                     color = badgeColor,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2
                 )
             }
-            Spacer(Modifier.weight(1f))
             SacredPillBadge(text = reference, accentColor = badgeColor)
         }
         Spacer(Modifier.height(10.dp))
@@ -921,8 +917,7 @@ private fun SurfaceBadgeButton(
                         fontWeight = FontWeight.Medium
                     ),
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2
                 )
             }
         }

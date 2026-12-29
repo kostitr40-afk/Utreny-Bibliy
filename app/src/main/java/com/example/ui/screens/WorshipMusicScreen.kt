@@ -82,6 +82,12 @@ import com.example.audio.WorshipTrackItem
 import com.example.data.prefs.AppPreferences
 import com.example.data.prefs.WorshipMusicMode
 import com.example.data.prefs.WorshipVocalMode
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.sp
+import com.example.ui.components.CompactButtonStyle
+import com.example.ui.components.SacredCompactButton
 import com.example.ui.components.SacredNeonCard
 import com.example.ui.components.SacredPillBadge
 import com.example.ui.components.WorshipHaloVisualizer
@@ -509,24 +515,30 @@ fun WorshipMusicScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SacredCompactButton(
+                            text = s.pickOwnMusic,
+                            icon = Icons.Default.AudioFile,
+                            style = CompactButtonStyle.PRIMARY,
+                            fullWidthPill = true,
                             onClick = { singleAudioLauncher.launch(arrayOf("audio/*")) },
-                            modifier = Modifier.weight(1f).testTag("pick_local_audio_button")
-                        ) {
-                            Icon(Icons.Default.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(s.pickOwnMusic, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        OutlinedButton(
+                            testTag = "pick_local_audio_button",
+                            modifier = Modifier.weight(1f)
+                        )
+                        SacredCompactButton(
+                            text = s.pickFolder,
+                            icon = Icons.Default.FolderOpen,
+                            style = CompactButtonStyle.OUTLINED,
+                            fullWidthPill = true,
                             onClick = { folderLauncher.launch(null) },
-                            modifier = Modifier.weight(1f).testTag("pick_local_folder_button")
-                        ) {
-                            Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(s.pickFolder, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                            testTag = "pick_local_folder_button",
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                     if (preferences.localAudioName.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
@@ -590,14 +602,15 @@ fun WorshipMusicScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("stream_url_input")
                         )
-                        Spacer(Modifier.height(10.dp))
-                        Button(
-                            onClick = { onSaveStream(streamUrlInput, streamTitleInput) },
-                            modifier = Modifier.fillMaxWidth().testTag("save_stream_button")
-                        ) {
-                            Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(s.save)
+                        Spacer(Modifier.height(4.dp))
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                            SacredCompactButton(
+                                text = s.save,
+                                icon = Icons.Default.Link,
+                                style = CompactButtonStyle.PRIMARY,
+                                onClick = { onSaveStream(streamUrlInput, streamTitleInput) },
+                                testTag = "save_stream_button"
+                            )
                         }
                     }
                 }
@@ -660,22 +673,28 @@ fun WorshipMusicScreen(
                             )
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SacredCompactButton(
+                            text = s.actionSearch,
+                            icon = Icons.Default.Search,
+                            style = CompactButtonStyle.PRIMARY,
+                            fullWidthPill = true,
                             onClick = { onSearchWorship(keywordsInput, searchLang, searchStyle, vocalMode, false) },
-                            modifier = Modifier.weight(1f).testTag("search_worship_button")
-                        ) {
-                            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(s.actionSearch)
-                        }
-                        OutlinedButton(
+                            testTag = "search_worship_button",
+                            modifier = Modifier.weight(1f)
+                        )
+                        SacredCompactButton(
+                            text = if (s.langCode == "uk") "Знайти і грати" else "Найти и играть",
+                            style = CompactButtonStyle.OUTLINED,
+                            fullWidthPill = true,
                             onClick = { onSearchWorship(keywordsInput, searchLang, searchStyle, vocalMode, true) },
                             modifier = Modifier.weight(1f)
-                        ) {
-                            Text(if (s.langCode == "uk") "Знайти і грати" else "Найти и играть", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                        )
                     }
                     if (isSearching) {
                         Spacer(Modifier.height(8.dp))
@@ -756,49 +775,54 @@ private fun WorshipBigQuickButton(
     onClick: () -> Unit
 ) {
     val tokens = LocalSacredNeon.current
-    Surface(
+    Box(
         modifier = modifier
-            .height(58.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .height(50.dp)
+            .clickable(role = Role.Button, onClick = onClick)
             .testTag(testTag),
-        shape = RoundedCornerShape(14.dp),
-        color = if (active) {
-            MaterialTheme.colorScheme.primary.copy(alpha = if (tokens.isDark) 0.28f else 0.16f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        shadowElevation = if (tokens.isDark) 2.dp else 4.dp,
-        border = androidx.compose.foundation.BorderStroke(
-            width = if (active) 1.5.dp else 1.dp,
-            color = if (active) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.outline.copy(alpha = if (tokens.isDark) 0.45f else 0.55f)
-            }
-        )
+        contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Surface(
+            modifier = Modifier.fillMaxWidth().height(42.dp),
+            shape = RoundedCornerShape(12.dp),
+            color = when {
+                active -> MaterialTheme.colorScheme.primary.copy(alpha = if (tokens.isDark) 0.28f else 0.14f)
+                tokens.isFlat -> MaterialTheme.colorScheme.surfaceContainerLow
+                tokens.isDark -> Color(0xFF2D1F52)
+                else -> Color.White
+            },
+            shadowElevation = if (tokens.isFlat) 0.dp else if (tokens.isDark) 4.dp else 5.dp,
+            border = BorderStroke(
+                width = if (active) 1.4.dp else 1.dp,
+                color = when {
+                    active -> MaterialTheme.colorScheme.primary
+                    tokens.isFlat -> MaterialTheme.colorScheme.outline
+                    tokens.isDark -> Color.White.copy(alpha = 0.20f)
+                    else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.72f)
+                }
+            )
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
+            Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
@@ -808,23 +832,26 @@ private fun TrackListRow(track: WorshipTrackItem, onClick: () -> Unit) {
     SacredNeonCard(
         modifier = Modifier.clickable(onClick = onClick),
         cornerRadius = 14.dp,
-        glowMultiplier = 0.65f
+        glowMultiplier = 0.6f,
+        contentPadding = 12.dp
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(track.subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp), maxLines = 2)
+                Spacer(Modifier.height(1.dp))
+                Text(track.subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             }
+            Spacer(Modifier.width(6.dp))
             SacredPillBadge(track.sourceType, MaterialTheme.colorScheme.secondary)
         }
     }

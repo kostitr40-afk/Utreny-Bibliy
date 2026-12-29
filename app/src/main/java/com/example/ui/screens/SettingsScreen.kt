@@ -55,7 +55,10 @@ import com.example.data.prefs.BibleFontStyle
 import com.example.data.prefs.BibleReadingMode
 import com.example.data.prefs.MorningBlockConfig
 import com.example.data.prefs.ThemeMode
+import androidx.compose.foundation.layout.Box
 import com.example.ui.components.ChristianCrossDivider
+import com.example.ui.components.CompactButtonStyle
+import com.example.ui.components.SacredCompactButton
 import com.example.ui.components.SacredNeonCard
 import com.example.ui.components.SacredPillBadge
 import com.example.ui.i18n.LocalAppStrings
@@ -154,14 +157,28 @@ fun SettingsScreen(
                         shape = SegmentedButtonDefaults.itemShape(2, 3)
                     ) { Text(s.themeLight, maxLines = 1) }
                 }
-                if (preferences.themeMode == ThemeMode.SYSTEM) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = if (sysDark) s.themeAutoDark else s.themeAutoLight,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = when (preferences.themeMode) {
+                        ThemeMode.SYSTEM -> s.themeAutoLight
+                        ThemeMode.LIGHT -> if (s.langCode == "uk") {
+                            "Об'ємна світла 3D-тема: підняті картки, тіні та рельєфні кнопки."
+                        } else {
+                            "Объёмная светлая 3D-тема: приподнятые карточки, тени и рельефные кнопки."
+                        }
+                        ThemeMode.DARK -> if (s.langCode == "uk") {
+                            "Об'ємна темна 3D-тема: бархатні картки, верхній блиск і м'яке сяйво."
+                        } else {
+                            "Объёмная тёмная 3D-тема: бархатные карточки, верхний блик и мягкое свечение."
+                        }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (preferences.themeMode == ThemeMode.SYSTEM) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    }
+                )
 
                 Spacer(Modifier.height(14.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -241,19 +258,26 @@ fun SettingsScreen(
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SacredCompactButton(
+                        text = s.formats,
+                        style = CompactButtonStyle.OUTLINED,
+                        visualHeight = 33.dp,
+                        onClick = { showImportGuide = true }
+                    )
+                    SacredCompactButton(
+                        text = s.importFile,
+                        icon = Icons.Default.UploadFile,
+                        style = CompactButtonStyle.PRIMARY,
+                        visualHeight = 33.dp,
                         onClick = { importLauncher.launch(arrayOf("*/*")) },
-                        modifier = Modifier.weight(1f).testTag("import_bible_file_button")
-                    ) {
-                        Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(s.importFile)
-                    }
-                    OutlinedButton(onClick = { showImportGuide = true }) {
-                        Text(s.formats)
-                    }
+                        testTag = "import_bible_file_button"
+                    )
                 }
             }
         }
@@ -363,15 +387,17 @@ fun SettingsScreen(
         }
 
         item {
-            OutlinedButton(
-                onClick = onRequestExit,
-                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_exit_app_button")
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(s.exitApp)
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                SacredCompactButton(
+                    text = s.exitApp,
+                    icon = Icons.AutoMirrored.Filled.ExitToApp,
+                    style = CompactButtonStyle.OUTLINED,
+                    visualHeight = 35.dp,
+                    onClick = onRequestExit,
+                    testTag = "settings_exit_app_button"
+                )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = if (s.langCode == "uk") {
                     "Біблія вранці • версія ${com.example.BuildConfig.VERSION_NAME} (${com.example.BuildConfig.VERSION_CODE}) • безкоштовно і офлайн"

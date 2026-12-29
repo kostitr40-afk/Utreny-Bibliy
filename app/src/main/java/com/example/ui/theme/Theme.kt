@@ -20,6 +20,7 @@ import com.example.data.prefs.ThemeMode
 
 data class SacredNeonTokens(
     val isDark: Boolean,
+    val isFlat: Boolean = false,
     val neonIntensity: Float,
     val glowPrimary: Color,
     val glowSecondary: Color,
@@ -31,6 +32,7 @@ data class SacredNeonTokens(
 val LocalSacredNeon = staticCompositionLocalOf {
     SacredNeonTokens(
         isDark = true,
+        isFlat = false,
         neonIntensity = 0.78f,
         glowPrimary = NeonPurplePrimary,
         glowSecondary = NeonOrchidSecondary,
@@ -47,7 +49,7 @@ private val MorningDarkColorScheme = darkColorScheme(
     onPrimaryContainer = DarkTextPrimary,
     secondary = NeonOrchidSecondary,
     onSecondary = Color(0xFF1A052D),
-    secondaryContainer = Color(0xFF2B1247),
+    secondaryContainer = Color(0xFF311650),
     onSecondaryContainer = DarkTextPrimary,
     tertiary = SacredGoldAccentDark,
     onTertiary = Color(0xFF291B00),
@@ -61,9 +63,9 @@ private val MorningDarkColorScheme = darkColorScheme(
     surfaceContainerLow = AmoledSurface,
     surfaceContainer = AmoledCard,
     surfaceContainerHigh = AmoledCardElevated,
-    surfaceContainerHighest = Color(0xFF28194B),
+    surfaceContainerHighest = Color(0xFF35245E),
     outline = DarkOutline,
-    outlineVariant = Color(0xFF251640),
+    outlineVariant = Color(0xFF2E1E4E),
     error = StatusErrorRose,
     onError = Color.White
 )
@@ -96,6 +98,34 @@ private val MorningLightColorScheme = lightColorScheme(
     onError = Color.White
 )
 
+private val MorningFlatLightColorScheme = lightColorScheme(
+    primary = Color(0xFF6B3FA0),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFEDE6F7),
+    onPrimaryContainer = LightTextPrimary,
+    secondary = Color(0xFF8B5CC2),
+    onSecondary = Color.White,
+    secondaryContainer = FlatPaperCardElevated,
+    onSecondaryContainer = LightTextPrimary,
+    tertiary = SacredGoldAccentLight,
+    onTertiary = Color.White,
+    background = FlatPaperBackground,
+    onBackground = LightTextPrimary,
+    surface = FlatPaperSurface,
+    onSurface = LightTextPrimary,
+    surfaceVariant = FlatPaperCard,
+    onSurfaceVariant = LightTextSecondary,
+    surfaceContainerLowest = FlatPaperCard,
+    surfaceContainerLow = FlatPaperSurface,
+    surfaceContainer = FlatPaperCard,
+    surfaceContainerHigh = FlatPaperCardElevated,
+    surfaceContainerHighest = Color(0xFFE6DEEE),
+    outline = FlatPaperOutline,
+    outlineVariant = Color(0xFFECE6F2),
+    error = Color(0xFFB3264E),
+    onError = Color.White
+)
+
 private val MorningShapes = Shapes(
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(16.dp),
@@ -109,24 +139,31 @@ fun MorningBibleTheme(
     neonIntensity: Float = 0.78f,
     content: @Composable () -> Unit
 ) {
-    val isDark = when (themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
-    }
+    // SYSTEM is intentionally a calm flat light theme, distinct from 3D LIGHT and 3D DARK
+    val isDark = themeMode == ThemeMode.DARK
+    val isFlat = themeMode == ThemeMode.SYSTEM
 
-    val colorScheme = if (isDark) MorningDarkColorScheme else MorningLightColorScheme
-    val clampedNeon = neonIntensity.coerceIn(0f, 1f)
+    val colorScheme = when (themeMode) {
+        ThemeMode.SYSTEM -> MorningFlatLightColorScheme
+        ThemeMode.DARK -> MorningDarkColorScheme
+        ThemeMode.LIGHT -> MorningLightColorScheme
+    }
+    val clampedNeon = if (isFlat) (neonIntensity * 0.35f).coerceIn(0f, 1f) else neonIntensity.coerceIn(0f, 1f)
 
     val sacredTokens = SacredNeonTokens(
         isDark = isDark,
+        isFlat = isFlat,
         neonIntensity = clampedNeon,
-        glowPrimary = (if (isDark) NeonPurplePrimary else LightNeonPrimary).copy(alpha = 0.18f + 0.65f * clampedNeon),
-        glowSecondary = (if (isDark) NeonOrchidSecondary else LightNeonSecondary).copy(alpha = 0.12f + 0.5f * clampedNeon),
+        glowPrimary = (if (isDark) NeonPurplePrimary else if (isFlat) Color(0xFF6B3FA0) else LightNeonPrimary)
+            .copy(alpha = if (isFlat) 0.14f else 0.18f + 0.65f * clampedNeon),
+        glowSecondary = (if (isDark) NeonOrchidSecondary else if (isFlat) Color(0xFF8B5CC2) else LightNeonSecondary)
+            .copy(alpha = if (isFlat) 0.12f else 0.12f + 0.5f * clampedNeon),
         sacredGold = if (isDark) SacredGoldAccentDark else SacredGoldAccentLight,
-        cardBorder = (if (isDark) NeonPurplePrimary else LightNeonPrimary).copy(
-            alpha = if (isDark) 0.14f + 0.34f * clampedNeon else 0.10f + 0.24f * clampedNeon
-        ),
+        cardBorder = when {
+            isFlat -> FlatPaperOutline
+            isDark -> NeonPurplePrimary.copy(alpha = 0.18f + 0.38f * clampedNeon)
+            else -> LightNeonPrimary.copy(alpha = 0.12f + 0.24f * clampedNeon)
+        },
         statusReady = if (isDark) StatusReadyGreenDark else StatusReadyGreenLight
     )
 

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.morningbible.kvrnxb"
     minSdk = 24
     targetSdk = 37
-    versionCode = 6
-    versionName = "1.3"
+    versionCode = 8
+    versionName = "1.5"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

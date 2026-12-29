@@ -126,8 +126,21 @@ object EthiopianCanonCatalog {
         CanonBookSpec(90, "2ES", "2 Ездры", "1 Esdras (2 Esdras)", "OLD", "Второканон", 9, isExtendedCanon = true),
         CanonBookSpec(91, "1MA", "1 Маккавейская", "1 Maccabees", "OLD", "Второканон", 16, isExtendedCanon = true),
         CanonBookSpec(92, "2MA", "2 Маккавейская", "2 Maccabees", "OLD", "Второканон", 15, isExtendedCanon = true),
-        CanonBookSpec(93, "3MA", "3 Маккавейская", "3 Maccabees", "OLD", "Второканон", 7, isExtendedCanon = true)
+        CanonBookSpec(93, "3MA", "3 Маккавейская", "3 Maccabees", "OLD", "Второканон", 7, isExtendedCanon = true),
+        // === Внеканонические апокрифы / вкладка «Другие» (94..99) ===
+        CanonBookSpec(94, "2EN", "2 Книга Еноха (Славянская)", "2 Enoch (Slavonic)", "OLD", "Апокрифы и другие", 13, isExtendedCanon = true),
+        CanonBookSpec(95, "GTH", "Евангелие от Фомы", "Gospel of Thomas", "NEW", "Апокрифы и другие", 6, isExtendedCanon = true),
+        CanonBookSpec(96, "GMA", "Евангелие от Марии Магдалины", "Gospel of Mary", "NEW", "Апокрифы и другие", 5, isExtendedCanon = true),
+        CanonBookSpec(97, "PJG", "Первоевангелие Иакова", "Protoevangelium of James", "NEW", "Апокрифы и другие", 20, isExtendedCanon = true),
+        CanonBookSpec(98, "GNI", "Евангелие от Никодима", "Gospel of Nicodemus", "NEW", "Апокрифы и другие", 61, isExtendedCanon = true),
+        CanonBookSpec(99, "GPE", "Евангелие от Петра", "Gospel of Peter", "NEW", "Апокрифы и другие", 1, isExtendedCanon = true)
     )
+
+    fun isEthiopianCanonUnique(bookNumber: Int): Boolean =
+        bookNumber in setOf(15, 16, 19, 25, 35, 44, 45, 46, 74, 75, 76, 77, 78, 79, 80, 81)
+
+    fun isApocryphaExtra(bookNumber: Int): Boolean =
+        bookNumber in 94..99
 
     private val codeMap: Map<String, Int> = allBooks.associate { it.code.uppercase() to it.number } + mapOf(
         "PS" to 23,
@@ -156,7 +169,10 @@ object EthiopianCanonCatalog {
         "3MEC" to 46,
         "NAH" to 82,
         "EPJ" to 89,
-        "PRMAN" to 88
+        "PRMAN" to 88,
+        "EN2" to 94,
+        "THO" to 95,
+        "MAR" to 96
     )
 
     private val namesUk: Map<Int, String> = mapOf(

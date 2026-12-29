@@ -175,42 +175,39 @@ fun ReadingPlanCard(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(4.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             val firstPassage = currentDaySpec.passages.firstOrNull()
-            Button(
+            SacredCompactButton(
+                text = s.planReadToday,
+                icon = Icons.AutoMirrored.Filled.MenuBook,
+                style = CompactButtonStyle.PRIMARY,
+                enabled = firstPassage != null,
+                fullWidthPill = true,
                 onClick = {
                     if (firstPassage != null) {
                         onOpenPassage(firstPassage.bookNumber, firstPassage.startChapter)
                     }
                 },
-                enabled = firstPassage != null,
-                modifier = Modifier.weight(1f).testTag("reading_plan_open_today_button")
-            ) {
-                Text(s.planReadToday, maxLines = 1)
-            }
-            OutlinedButton(
+                testTag = "reading_plan_open_today_button",
+                modifier = Modifier.weight(1f)
+            )
+            SacredCompactButton(
+                text = if (isDayDone) s.planDone else s.planMarkDone,
+                icon = if (isDayDone) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                style = if (isDayDone) CompactButtonStyle.TONAL else CompactButtonStyle.OUTLINED,
+                accentColor = if (isDayDone) tokens.statusReady else null,
+                fullWidthPill = true,
                 onClick = {
                     onToggleDayComplete(activePlan.id, currentDayNumber, activePlan.totalDays)
                 },
-                colors = if (isDayDone) {
-                    ButtonDefaults.outlinedButtonColors(contentColor = tokens.statusReady)
-                } else {
-                    ButtonDefaults.outlinedButtonColors()
-                },
-                modifier = Modifier.testTag("reading_plan_mark_done_button")
-            ) {
-                Icon(
-                    imageVector = if (isDayDone) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(if (isDayDone) s.planDone else s.planMarkDone, maxLines = 1)
-            }
+                testTag = "reading_plan_mark_done_button",
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 

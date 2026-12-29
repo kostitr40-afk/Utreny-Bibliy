@@ -24,6 +24,7 @@ object BundledBibleLoader {
     const val UK_TRANSLATION_ID = "uk_ohienko_full"
     const val RU_ASSET_NAME = "bible_ru_full.tsv.gz"
     const val UK_ASSET_NAME = "bible_uk_full.tsv.gz"
+    const val EXTRA_RU_ASSET_NAME = "bible_extra_ru.tsv.gz"
 
     private const val BATCH_SIZE = 1000
 
@@ -133,5 +134,63 @@ object BundledBibleLoader {
         dao.updateTranslationStats(translation.id, books.size, totalCount)
         onProgress?.invoke(totalCount)
         return totalCount
+    }
+
+    /**
+     * Seamlessly inserts or upgrades bundled Ethiopian & apocryphal books (e.g. 1 Enoch, Jubilees,
+     * 2 Enoch, Gospel of Thomas, Gospel of Mary, Protoevangelium of James, Nicodemus, Peter)
+     * inside an existing translation WITHOUT wiping bookmarks, notes, history, or read progress.
+     */
+    suspend fun upgradeExtraBooksIfMissing(
+        context: Context,
+        dao: BibleDao,
+        translationId: String,
+        assetName: String
+    ): Int {
+        val resolvedName = resolveAssetName(context, assetName) ?: return 0
+        val byBook = LinkedHashMap<Int, MutableList<BibleVerseEntity>>()
+
+        context.assets.open(resolvedName).use { rawStream ->
+            openPlainOrGzip(rawStream).use { dataStream ->
+                BufferedReader(InputStreamReader(dataStream, Charsets.UTF_8), 16 * 1024).use { reader ->
+                    var line = reader.readLine()
+                    while (line != null) {
+                        val firstTab = line.indexOf('\t')
+                        val secondTab = if (firstTab > 0) line.indexOf('\t', firstTab + 1) else -1
+                        val thirdTab = if (secondTab > 0) line.indexOf('\t', secondTab + 1) else -1
+                        if (firstTab > 0 && secondTab > firstTab && thirdTab > secondTab) {
+                            val bookNumber = line.substring(0, firstTab).toIntOrNull()
+                            val chapter = line.substring(firstTab + 1, secondTab).toIntOrNull()
+                            val verse = line.substring(secondTab + 1, thirdTab).toIntOrNull()
+                            val text = line.substring(thirdTab + 1).trim()
+                            if (bookNumber != null && chapter != null && verse != null && text.isNotEmpty()) {
+                                byBook.getOrPut(bookNumber) { ArrayList() }.add(
+                                    BibleVerseEntity(
+                                        translationId = translationId,
+                                        bookNumber = bookNumber,
+                                        chapter = chapter,
+                                        verse = verse,
+                                        text = text
+                                    )
+                                )
+                            }
+                        }
+                        line = reader.readLine()
+                    }
+                }
+            }
+        }
+
+        var upgradedBooks = 0
+        for ((bookNumber, verses) in byBook) {
+            val existingCount = dao.getVerseCountForBook(translationId, bookNumber)
+            // Upgrade starter excerpts or missing books cleanly
+            if (existingCount < verses.size) {
+                dao.deleteVersesForBook(translationId, bookNumber)
+                verses.chunked(BATCH_SIZE).forEach { dao.insertVerses(it) }
+                upgradedBooks++
+            }
+        }
+        return upgradedBooks
     }
 }

@@ -72,6 +72,21 @@ class AppPreferencesRepository(private val context: Context) {
         // Morning blocks
         val MORNING_PRAYER_TEXT = stringPreferencesKey("morning_prayer_text")
         val MORNING_BLOCKS_ORDER = stringPreferencesKey("morning_blocks_order")
+
+        // One-time defaults migration version
+        val DEFAULTS_VERSION = intPreferencesKey("defaults_version")
+    }
+
+    suspend fun migrateReadingDefaultsV15() {
+        context.morningBibleDataStore.edit { p ->
+            val ver = p[Keys.DEFAULTS_VERSION] ?: 0
+            if (ver < 15) {
+                p[Keys.BIBLE_FONT_SIZE] = 16f
+                p[Keys.BIBLE_LINE_HEIGHT] = 1.45f
+                p[Keys.BIBLE_HORIZONTAL_PADDING] = 12f
+                p[Keys.DEFAULTS_VERSION] = 15
+            }
+        }
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.morningBibleDataStore.data.map { p ->

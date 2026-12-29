@@ -144,18 +144,17 @@ fun MorningStreakCalendarCard(
                         text = todayFeast.title,
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontFamily = LoraFontFamily,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 18.sp
                         ),
                         color = if (todayFeast.isMajorFeast) tokens.sacredGold else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2
                     )
                     Text(
                         text = todayFeast.subtitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2
                     )
                 }
             }
@@ -277,43 +276,35 @@ fun MorningStreakCalendarCard(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(4.dp))
 
-        // Action row: Amen check-in + Calendar
+        // Action row: sleek Amen check-in + Calendar
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Button(
+            SacredCompactButton(
+                text = if (isTodayCompleted) s.checkInDone else s.checkInPending,
+                icon = Icons.Default.Check,
+                style = if (isTodayCompleted) CompactButtonStyle.PRIMARY else CompactButtonStyle.PRIMARY,
+                accentColor = buttonContainer,
+                fullWidthPill = true,
+                visualHeight = 36.dp,
                 onClick = onToggleTodayComplete,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = buttonContainer,
-                    contentColor = buttonContent
-                ),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = if (tokens.isDark) 3.dp else 5.dp),
+                testTag = "morning_checkin_toggle_button",
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
                     .scale(badgeScale)
-                    .testTag("morning_checkin_toggle_button")
-            ) {
-                if (isTodayCompleted) {
-                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(s.checkInDone, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                } else {
-                    SmallCrossGlyph(color = buttonContent, size = 13.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(s.checkInPending, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            OutlinedButton(
+            )
+            SacredCompactButton(
+                text = s.calendarLabel,
+                icon = Icons.Default.CalendarMonth,
+                style = CompactButtonStyle.OUTLINED,
+                visualHeight = 36.dp,
                 onClick = { showCalendarDialog = true },
-                modifier = Modifier.height(48.dp).testTag("calendar_dialog_button")
-            ) {
-                Text(s.calendarLabel, maxLines = 1, softWrap = false)
-            }
+                testTag = "calendar_dialog_button"
+            )
         }
     }
 

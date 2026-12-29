@@ -101,7 +101,11 @@ import com.example.data.prefs.BibleFontStyle
 import com.example.data.prefs.BibleReadingMode
 import com.example.data.seed.EthiopianCanonCatalog
 import com.example.ui.ReaderTarget
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.semantics.Role
 import com.example.ui.components.ChristianCrossDivider
+import com.example.ui.components.CompactButtonStyle
+import com.example.ui.components.SacredCompactButton
 import com.example.ui.components.SacredNeonCard
 import com.example.ui.components.SacredPillBadge
 import com.example.ui.i18n.LocalAppStrings
@@ -225,6 +229,7 @@ fun BibleReaderScreen(
     var showReaderSettingsSheet by remember { mutableStateOf(false) }
     var noteDialogVerse by remember { mutableStateOf<BibleVerseEntity?>(null) }
     var noteDraft by remember { mutableStateOf("") }
+    var selectedVerseId by remember { mutableStateOf<Int?>(null) }
 
     val activeFontFamily = if (preferences.bibleFontStyle == BibleFontStyle.SERIF) {
         LoraFontFamily
@@ -297,10 +302,10 @@ fun BibleReaderScreen(
 
                 Spacer(Modifier.height(6.dp))
 
-                // Row 2: 4 clear, beginner-friendly labeled action buttons (>= 48.dp touch target)
+                // Row 2: Slim horizontal action bar (sleek 36.dp pills, generous 48.dp touch target)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     ReaderTopActionButton(
                         icon = if (ttsState.isSpeaking) Icons.Default.Stop else Icons.Default.VolumeUp,
@@ -491,10 +496,10 @@ fun BibleReaderScreen(
                 contentPadding = PaddingValues(
                     start = preferences.bibleHorizontalPaddingDp.dp,
                     end = preferences.bibleHorizontalPaddingDp.dp,
-                    top = 12.dp,
-                    bottom = 32.dp
+                    top = 8.dp,
+                    bottom = 28.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 item {
                     Column(
@@ -502,9 +507,21 @@ fun BibleReaderScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         if (bookSpec.isExtendedCanon) {
+                            val headerBadgeText = when {
+                                EthiopianCanonCatalog.isApocryphaExtra(bookSpec.number) ->
+                                    if (s.langCode == "uk") "Апокриф • Інші книги (АПК)" else "Апокриф • Другие книги (АПК)"
+                                EthiopianCanonCatalog.isEthiopianCanonUnique(bookSpec.number) ->
+                                    if (s.langCode == "uk") "Ефіопський канон (ЭК)" else "Эфиопский канон (ЭК)"
+                                else ->
+                                    if (s.langCode == "uk") "Второканон (ВТ)" else "Второканон (ВТ)"
+                            }
                             SacredPillBadge(
-                                text = "Расширенный эфиопский канон",
-                                accentColor = tokens.sacredGold
+                                text = headerBadgeText,
+                                accentColor = if (EthiopianCanonCatalog.isApocryphaExtra(bookSpec.number)) {
+                                    MaterialTheme.colorScheme.secondary
+                                } else {
+                                    tokens.sacredGold
+                                }
                             )
                             Spacer(Modifier.height(6.dp))
                         }
@@ -538,159 +555,159 @@ fun BibleReaderScreen(
                     }
                     val isHighlighted = verse.verse == readerTarget.targetVerse && readerTarget.targetVerse > 1
                     val isTtsActive = ttsState.isSpeaking && ttsState.activeVerseNumber == verse.verse
+                    val isExpanded = selectedVerseId == verse.id || isTtsActive
 
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(
                                 when {
                                     isTtsActive -> tokens.sacredGold.copy(alpha = 0.20f)
-                                    isHighlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f + 0.35f * readerGlowFactor)
-                                    else -> MaterialTheme.colorScheme.background
+                                    isExpanded -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (tokens.isDark) 0.30f else 0.38f)
+                                    isHighlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f + 0.28f * readerGlowFactor)
+                                    else -> androidx.compose.ui.graphics.Color.Transparent
                                 }
                             )
-                            .padding(horizontal = 6.dp, vertical = 6.dp)
+                            .clickable {
+                                selectedVerseId = if (selectedVerseId == verse.id) null else verse.id
+                            }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
                     ) {
-                        Text(
-                            text = buildAnnotatedString {
-                                withStyle(
-                                    SpanStyle(
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f + 0.45f * readerGlowFactor),
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = (preferences.bibleFontSizeSp * 0.72f).sp
-                                    )
-                                ) {
-                                    append("${verse.verse}  ")
-                                }
-                                append(verse.text)
-                            },
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                fontFamily = activeFontFamily,
-                                fontSize = preferences.bibleFontSizeSp.sp,
-                                lineHeight = (preferences.bibleFontSizeSp * preferences.bibleLineHeightMultiplier).sp
-                            ),
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
+                            verticalAlignment = Alignment.Top
                         ) {
-                            IconButton(
-                                onClick = {
-                                    if (isTtsActive) onStopTts() else onReadChapterTts(verse.verse)
-                                }
-                            ) {
+                            Text(
+                                text = buildAnnotatedString {
+                                    withStyle(
+                                        SpanStyle(
+                                            color = if (isBookmarked) tokens.sacredGold
+                                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.58f + 0.42f * readerGlowFactor),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = (preferences.bibleFontSizeSp * 0.72f).sp
+                                        )
+                                    ) {
+                                        append("${verse.verse} ")
+                                    }
+                                    append(verse.text)
+                                },
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontFamily = activeFontFamily,
+                                    fontSize = preferences.bibleFontSizeSp.sp,
+                                    lineHeight = (preferences.bibleFontSizeSp * preferences.bibleLineHeightMultiplier).sp
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isBookmarked && !isExpanded) {
                                 Icon(
-                                    imageVector = if (isTtsActive) Icons.Default.Stop else Icons.Default.VolumeUp,
-                                    contentDescription = if (isTtsActive) "Остановить чтение" else "Читать вслух с этого стиха",
-                                    tint = if (isTtsActive) tokens.sacredGold else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(18.dp)
+                                    imageVector = Icons.Default.Bookmark,
+                                    contentDescription = s.actionBookmarks,
+                                    tint = tokens.sacredGold,
+                                    modifier = Modifier.padding(start = 4.dp, top = 3.dp).size(14.dp)
                                 )
                             }
-                            IconButton(
-                                onClick = { onToggleBookmark(verse, bookTitle, isBookmarked) }
+                        }
+                        AnimatedVisibility(visible = isExpanded) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                                horizontalArrangement = Arrangement.End
                             ) {
-                                Icon(
-                                    imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                    contentDescription = "Закладка",
-                                    tint = if (isBookmarked) tokens.sacredGold else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    noteDraft = ""
-                                    noteDialogVerse = verse
+                                IconButton(
+                                    onClick = {
+                                        if (isTtsActive) onStopTts() else onReadChapterTts(verse.verse)
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = if (isTtsActive) Icons.Default.Stop else Icons.Default.VolumeUp,
+                                        contentDescription = if (isTtsActive) "Остановить чтение" else "Читать вслух с этого стиха",
+                                        tint = if (isTtsActive) tokens.sacredGold else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.EditNote,
-                                    contentDescription = "Личная заметка",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    onShareVerse("$bookTitle ${verse.chapter}:${verse.verse}", "«${verse.text}»")
+                                IconButton(
+                                    onClick = { onToggleBookmark(verse, bookTitle, isBookmarked) }
+                                ) {
+                                    Icon(
+                                        imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                        contentDescription = "Закладка",
+                                        tint = if (isBookmarked) tokens.sacredGold else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Share,
-                                    contentDescription = "Поделиться стихом",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                IconButton(
+                                    onClick = {
+                                        noteDraft = ""
+                                        noteDialogVerse = verse
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.EditNote,
+                                        contentDescription = "Личная заметка",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        onShareVerse("$bookTitle ${verse.chapter}:${verse.verse}", "«${verse.text}»")
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Share,
+                                        contentDescription = "Поделиться стихом",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                // Bottom chapter read toggle & chapter switcher
+                // Bottom chapter read toggle & chapter switcher (sleek compact pills)
                 item {
                     val isCurrentRead = (readerTarget.bookNumber to readerTarget.chapter) in readChaptersSet
+                    val idx = availableChapters.indexOf(readerTarget.chapter)
                     Spacer(Modifier.height(10.dp))
-                    Button(
-                        onClick = { onToggleChapterRead(readerTarget.bookNumber, readerTarget.chapter) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("toggle_chapter_read_button"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isCurrentRead) {
-                                tokens.statusReady.copy(alpha = 0.22f)
-                            } else {
-                                MaterialTheme.colorScheme.primaryContainer
-                            },
-                            contentColor = if (isCurrentRead) {
-                                tokens.statusReady
-                            } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            }
-                        )
-                    ) {
-                        Icon(
-                            imageVector = if (isCurrentRead) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
+                    ChristianCrossDivider()
+                    Spacer(Modifier.height(6.dp))
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        SacredCompactButton(
                             text = if (isCurrentRead) s.chapterReadDone else s.markChapterRead,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            icon = if (isCurrentRead) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                            style = if (isCurrentRead) CompactButtonStyle.TONAL else CompactButtonStyle.OUTLINED,
+                            accentColor = if (isCurrentRead) tokens.statusReady else MaterialTheme.colorScheme.primary,
+                            onClick = { onToggleChapterRead(readerTarget.bookNumber, readerTarget.chapter) },
+                            testTag = "toggle_chapter_read_button"
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val idx = availableChapters.indexOf(readerTarget.chapter)
-                        OutlinedButton(
+                        SacredCompactButton(
+                            text = s.prevChapter,
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            style = CompactButtonStyle.OUTLINED,
+                            enabled = idx > 0,
                             onClick = {
                                 if (idx > 0) onSelectScripture(readerTarget.bookNumber, availableChapters[idx - 1], 1)
-                            },
-                            enabled = idx > 0
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(s.prevChapter)
-                        }
-                        OutlinedButton(
+                            }
+                        )
+                        SacredCompactButton(
+                            text = s.nextChapter,
+                            icon = Icons.AutoMirrored.Filled.ArrowForward,
+                            style = CompactButtonStyle.OUTLINED,
+                            enabled = idx in 0 until availableChapters.lastIndex,
                             onClick = {
                                 if (idx in 0 until availableChapters.lastIndex) {
                                     onSelectScripture(readerTarget.bookNumber, availableChapters[idx + 1], 1)
                                 }
-                            },
-                            enabled = idx in 0 until availableChapters.lastIndex
-                        ) {
-                            Text(s.nextChapter)
-                            Spacer(Modifier.width(4.dp))
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
+                            }
+                        )
                     }
                 }
             }
@@ -893,6 +910,15 @@ fun BibleReaderScreen(
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Spacer(Modifier.height(6.dp))
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                SacredPillBadge("ЭК • Эфиоп.", tokens.sacredGold)
+                                                SacredPillBadge("ВТ • Второкан.", MaterialTheme.colorScheme.primary)
+                                                SacredPillBadge("АПК • Апокриф", MaterialTheme.colorScheme.secondary)
+                                            }
+                                            Spacer(Modifier.height(4.dp))
                                             TextButton(
                                                 onClick = {
                                                     showBookSheet = false
@@ -1422,42 +1448,61 @@ private fun ReaderTopActionButton(
     onClick: () -> Unit
 ) {
     val tokens = LocalSacredNeon.current
-    Surface(
+    Box(
         modifier = modifier
-            .height(54.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .height(48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
             .testTag(testTag),
-        shape = RoundedCornerShape(12.dp),
-        color = if (active) activeColor.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = if (tokens.isDark) 2.dp else 3.dp,
-        border = androidx.compose.foundation.BorderStroke(
-            width = if (active) 1.5.dp else 1.dp,
-            color = if (active) activeColor else MaterialTheme.colorScheme.outline.copy(alpha = if (tokens.isDark) 0.4f else 0.5f)
-        )
+        contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Surface(
+            modifier = Modifier.fillMaxWidth().height(36.dp),
+            shape = RoundedCornerShape(10.dp),
+            color = when {
+                active -> activeColor.copy(alpha = if (tokens.isDark) 0.24f else 0.14f)
+                tokens.isFlat -> MaterialTheme.colorScheme.surfaceContainerLow
+                tokens.isDark -> MaterialTheme.colorScheme.surfaceContainerHigh
+                else -> androidx.compose.ui.graphics.Color.White
+            },
+            shadowElevation = when {
+                tokens.isFlat -> 0.dp
+                tokens.isDark -> 3.dp
+                else -> 4.dp
+            },
+            border = BorderStroke(
+                width = if (active) 1.3.dp else 1.dp,
+                color = when {
+                    active -> activeColor
+                    tokens.isFlat -> MaterialTheme.colorScheme.outline
+                    tokens.isDark -> androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f)
+                    else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.72f)
+                }
+            )
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (active) activeColor else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
-                ),
-                color = if (active) activeColor else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = if (active) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(Modifier.width(3.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                    ),
+                    color = if (active) activeColor else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -1527,12 +1572,16 @@ private fun BookPickerRowItem(
     } else 0f
 
     val badgeLabel = when {
-        book.isExtendedCanon -> s.badgeExtra
+        EthiopianCanonCatalog.isApocryphaExtra(book.bookNumber) -> "АПК"
+        EthiopianCanonCatalog.isEthiopianCanonUnique(book.bookNumber) -> "ЭК"
+        book.isExtendedCanon -> "ВТ"
         book.testament == "NEW" -> s.badgeNT
         else -> s.badgeOT
     }
     val badgeColor = when {
-        book.isExtendedCanon -> MaterialTheme.colorScheme.secondary
+        EthiopianCanonCatalog.isApocryphaExtra(book.bookNumber) -> MaterialTheme.colorScheme.secondary
+        EthiopianCanonCatalog.isEthiopianCanonUnique(book.bookNumber) -> tokens.sacredGold
+        book.isExtendedCanon -> MaterialTheme.colorScheme.primary
         book.testament == "NEW" -> tokens.sacredGold
         else -> MaterialTheme.colorScheme.primary
     }
@@ -1562,10 +1611,9 @@ private fun BookPickerRowItem(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     localizedName,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 19.sp),
                     color = if (loadedMax > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Spacer(Modifier.width(6.dp))

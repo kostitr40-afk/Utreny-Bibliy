@@ -75,6 +75,12 @@ interface BibleDao {
     @Query("SELECT COUNT(*) FROM bible_verses WHERE translationId = :translationId")
     suspend fun getVerseCount(translationId: String): Int
 
+    @Query("SELECT COUNT(*) FROM bible_verses WHERE translationId = :translationId AND bookNumber = :bookNumber")
+    suspend fun getVerseCountForBook(translationId: String, bookNumber: Int): Int
+
+    @Query("DELETE FROM bible_verses WHERE translationId = :translationId AND bookNumber = :bookNumber")
+    suspend fun deleteVersesForBook(translationId: String, bookNumber: Int)
+
     @Query("SELECT COUNT(*) FROM bible_books WHERE translationId = :translationId")
     suspend fun getBookCount(translationId: String): Int
 

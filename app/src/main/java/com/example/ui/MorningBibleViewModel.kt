@@ -269,6 +269,7 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
 
     init {
         viewModelScope.launch {
+            prefsRepo.migrateReadingDefaultsV15()
             preferences.collect { prefs ->
                 if (!positionInitialized && prefs.lastClosedPosition.bookNumber > 0) {
                     positionInitialized = true

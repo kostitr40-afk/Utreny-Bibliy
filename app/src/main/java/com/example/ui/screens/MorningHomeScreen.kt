@@ -78,10 +78,15 @@ import com.example.data.db.PersonalNoteEntity
 import com.example.data.prefs.AppPreferences
 import com.example.data.prefs.MorningBlockType
 import com.example.data.db.ReadingPlanProgressEntity
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.ui.semantics.Role
 import com.example.ui.components.ChristianCrossDivider
 import com.example.ui.components.ChristianDawnCrossArt
+import com.example.ui.components.CompactButtonStyle
 import com.example.ui.components.MorningStreakCalendarCard
 import com.example.ui.components.ReadingPlanCard
+import com.example.ui.components.SacredCompactButton
 import com.example.ui.components.SacredNeonCard
 import com.example.ui.components.SacredPillBadge
 import com.example.ui.i18n.LocalAppStrings
@@ -144,8 +149,14 @@ fun MorningHomeScreen(
         }
     }
     val dateString = remember(s.langCode, nowMillis / 60_000L) {
-        SimpleDateFormat("EEEE, d MMMM", Locale.forLanguageTag(s.langCode)).format(Date(nowMillis))
+        val loc = Locale.forLanguageTag(s.langCode)
+        val rawWeekday = SimpleDateFormat("EE", loc).format(Date(nowMillis))
+            .replace(".", "")
+            .trim()
+            .take(2)
             .replaceFirstChar { it.uppercaseChar() }
+        val dayMonth = SimpleDateFormat("d MMMM", loc).format(Date(nowMillis))
+        "$rawWeekday, $dayMonth"
     }
     val clockString = remember(nowMillis / 60_000L) {
         SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMillis))
@@ -156,18 +167,33 @@ fun MorningHomeScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 26.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // === Radiant Christian Hero Header with Live Clock & Exit ===
+        // === Radiant Christian Hero Header with Live Clock, Larger Emblem & Exit ===
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                shadowElevation = if (tokens.isDark) 4.dp else 7.dp,
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    if (tokens.isDark) tokens.sacredGold.copy(alpha = 0.28f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+                shape = RoundedCornerShape(22.dp),
+                shadowElevation = if (tokens.isFlat) 0.dp else if (tokens.isDark) 8.dp else 9.dp,
+                border = BorderStroke(
+                    width = if (tokens.isFlat) 1.dp else 1.4.dp,
+                    brush = when {
+                        tokens.isFlat -> Brush.verticalGradient(listOf(MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.outline))
+                        tokens.isDark -> Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.28f),
+                                tokens.sacredGold.copy(alpha = 0.40f),
+                                Color.Black.copy(alpha = 0.85f)
+                            )
+                        )
+                        else -> Brush.verticalGradient(
+                            listOf(
+                                Color.White,
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.78f)
+                            )
+                        )
+                    }
                 ),
                 color = Color.Transparent
             ) {
@@ -176,14 +202,17 @@ fun MorningHomeScreen(
                         .fillMaxWidth()
                         .background(
                             brush = Brush.linearGradient(
-                                colors = if (tokens.isDark) {
-                                    listOf(Color(0xFF210E42), Color(0xFF0E0720), Color(0xFF2E0B58))
-                                } else {
-                                    listOf(Color(0xFFF3EAFF), Color(0xFFFFFFFF), Color(0xFFE7D3FF))
+                                colors = when {
+                                    tokens.isFlat -> listOf(
+                                        MaterialTheme.colorScheme.surface,
+                                        MaterialTheme.colorScheme.surface
+                                    )
+                                    tokens.isDark -> listOf(Color(0xFF311B5C), Color(0xFF1D1138), Color(0xFF351366))
+                                    else -> listOf(Color(0xFFF3EAFF), Color(0xFFFFFFFF), Color(0xFFE7D3FF))
                                 }
                             )
                         )
-                        .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 14.dp)
+                        .padding(start = 15.dp, end = 10.dp, top = 10.dp, bottom = 10.dp)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         // Top bar: Day badge + Live clock + Exit button
@@ -201,7 +230,7 @@ fun MorningHomeScreen(
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp
+                                    fontSize = 15.sp
                                 ),
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
@@ -216,11 +245,10 @@ fun MorningHomeScreen(
                                     imageVector = Icons.AutoMirrored.Filled.ExitToApp,
                                     contentDescription = s.exitApp,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(21.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
-                        Spacer(Modifier.height(4.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -228,25 +256,26 @@ fun MorningHomeScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = s.heroGreeting,
-                                    style = MaterialTheme.typography.headlineMedium.copy(
+                                    style = MaterialTheme.typography.headlineSmall.copy(
                                         fontFamily = LoraFontFamily,
-                                        fontSize = 24.sp,
-                                        lineHeight = 29.sp,
+                                        fontSize = 19.sp,
+                                        lineHeight = 24.sp,
                                         fontWeight = FontWeight.SemiBold
                                     ),
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = dateString,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 13.5.sp
+                                    ),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 1
                                 )
-                                Spacer(Modifier.height(10.dp))
+                                Spacer(Modifier.height(2.dp))
                                 SurfaceBadgeButton(
                                     icon = Icons.Default.Alarm,
                                     text = if (nextAlarm != null) {
@@ -261,8 +290,8 @@ fun MorningHomeScreen(
                                     onClick = onOpenAlarmTab
                                 )
                             }
-                            Spacer(Modifier.width(6.dp))
-                            ChristianDawnCrossArt(size = 84.dp, animate = true)
+                            Spacer(Modifier.width(4.dp))
+                            ChristianDawnCrossArt(size = 102.dp, animate = true)
                         }
                     }
                 }
@@ -319,23 +348,23 @@ fun MorningHomeScreen(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = s.resumeLastClosed,
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 1
                         )
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = preferences.lastClosedPosition.bookName,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 2,
+                        lineHeight = 18.sp
                     )
                     Text(
                         text = "${s.chapterWord} ${preferences.lastClosedPosition.chapter}, ${s.verseWord} ${preferences.lastClosedPosition.verse}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                 }
 
@@ -356,23 +385,23 @@ fun MorningHomeScreen(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = s.previousPlace,
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.secondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 1
                         )
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = preferences.previousOpenedPosition.bookName,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 2,
+                        lineHeight = 18.sp
                     )
                     Text(
                         text = "${s.chapterWord} ${preferences.previousOpenedPosition.chapter}, ${s.verseWord} ${preferences.previousOpenedPosition.verse}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                 }
             }
@@ -438,47 +467,42 @@ fun MorningHomeScreen(
                                 imageVector = Icons.Default.Pause,
                                 contentDescription = s.musicDefaultTitle,
                                 tint = tokens.sacredGold,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(26.dp)
                             )
                         }
                     } else {
-                        Button(
+                        SacredCompactButton(
+                            text = s.worshipTurnOn,
+                            icon = Icons.Default.PlayArrow,
+                            style = CompactButtonStyle.PRIMARY,
+                            visualHeight = 33.dp,
                             onClick = {
                                 if (playerState.currentUri.isNotBlank()) onPlayPauseWorship() else onStartWorship()
                             },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.testTag("home_worship_play_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(s.worshipTurnOn, maxLines = 1)
-                        }
+                            testTag = "home_worship_play_button"
+                        )
                     }
                 }
                 if (!playerState.isPlaying) {
-                    Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedButton(
+                        SacredCompactButton(
+                            text = s.worshipOfflinePadShort,
+                            style = CompactButtonStyle.TONAL,
+                            visualHeight = 30.dp,
                             onClick = onPlayOfflinePad,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(1f).testTag("home_quick_offline_pad_button")
-                        ) {
-                            Text(s.worshipOfflinePadShort, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        OutlinedButton(
+                            testTag = "home_quick_offline_pad_button"
+                        )
+                        SacredCompactButton(
+                            text = s.worshipRadioShort,
+                            style = CompactButtonStyle.OUTLINED,
+                            visualHeight = 30.dp,
                             onClick = onPlayQuickRadio,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(1f).testTag("home_quick_radio_button")
-                        ) {
-                            Text(s.worshipRadioShort, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                            testTag = "home_quick_radio_button"
+                        )
                     }
                 }
             }
@@ -635,47 +659,41 @@ fun MorningHomeScreen(
 
                 MorningBlockType.SCRIPTURE_READING -> {
                     item(key = "block_scripture_cta") {
-                        SacredNeonCard(cornerRadius = 18.dp, glowMultiplier = 0.8f) {
+                        SacredNeonCard(cornerRadius = 18.dp, glowMultiplier = 0.75f) {
+                            Text(
+                                text = s.bibleCardTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = s.bibleCardSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 3
+                            )
+                            Spacer(Modifier.height(4.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = s.bibleCardTitle,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = s.bibleCardSubtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
                                 TextButton(
                                     onClick = onTestMorningWakeup,
                                     modifier = Modifier.testTag("test_morning_launch_button")
                                 ) {
-                                    Icon(Icons.Default.PlayCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.PlayCircle, contentDescription = null, modifier = Modifier.size(15.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text(s.testMorning, maxLines = 1, softWrap = false)
+                                    Text(s.testMorning, fontSize = 12.5.sp, maxLines = 1, softWrap = false)
                                 }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            Button(
-                                onClick = onResumeLastClosed,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("home_open_bible_btn")
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(s.openBible, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                SacredCompactButton(
+                                    text = s.openBible,
+                                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                                    style = CompactButtonStyle.PRIMARY,
+                                    visualHeight = 35.dp,
+                                    onClick = onResumeLastClosed,
+                                    testTag = "home_open_bible_btn"
+                                )
                             }
                         }
                     }
@@ -804,24 +822,21 @@ private fun DevotionalVerseCard(
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FilledTonalButton(
+            SacredCompactButton(
+                text = LocalAppStrings.current.openInBible,
+                icon = Icons.AutoMirrored.Filled.MenuBook,
+                style = CompactButtonStyle.TONAL,
+                accentColor = badgeColor,
+                visualHeight = 32.dp,
                 onClick = onOpenInBible,
-                modifier = Modifier.testTag("${testTagPrefix}_open_bible_btn"),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = badgeColor.copy(alpha = 0.18f),
-                    contentColor = badgeColor
-                )
-            ) {
-                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(LocalAppStrings.current.openInBible)
-            }
+                testTag = "${testTagPrefix}_open_bible_btn"
+            )
             Row {
                 IconButton(
                     onClick = onSpeak,
@@ -864,27 +879,52 @@ private fun SurfaceBadgeButton(
     text: String,
     onClick: () -> Unit
 ) {
-    Row(
+    val tokens = LocalSacredNeon.current
+    Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.CenterStart
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(15.dp)
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = when {
+                tokens.isFlat -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.60f)
+                tokens.isDark -> Color(0xFF33235C)
+                else -> Color.White
+            },
+            shadowElevation = if (tokens.isFlat) 0.dp else if (tokens.isDark) 4.dp else 5.dp,
+            border = BorderStroke(
+                width = if (tokens.isFlat) 0.8.dp else 1.15.dp,
+                color = when {
+                    tokens.isFlat -> MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                    tokens.isDark -> Color.White.copy(alpha = 0.22f)
+                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+                }
+            )
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }

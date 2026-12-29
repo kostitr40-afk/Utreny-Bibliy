@@ -179,7 +179,14 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                                                 contentDescription = tabLabel
                                             )
                                         },
-                                        label = { Text(tabLabel, maxLines = 1) },
+                                        label = {
+                                            Text(
+                                                text = tabLabel,
+                                                fontSize = 10.5.sp,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        },
                                         colors = NavigationBarItemDefaults.colors(
                                             selectedIconColor = MaterialTheme.colorScheme.primary,
                                             selectedTextColor = MaterialTheme.colorScheme.primary,

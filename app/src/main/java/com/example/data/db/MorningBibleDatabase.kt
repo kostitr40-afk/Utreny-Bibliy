@@ -45,7 +45,7 @@ abstract class MorningBibleDatabase : RoomDatabase() {
         val existingRu = dao.getTranslationById(SeedScriptureData.RU_TRANSLATION_ID)
         val ruVerseCount = if (existingRu != null) dao.getVerseCount(SeedScriptureData.RU_TRANSLATION_ID) else 0
         val ruBookCount = if (existingRu != null) dao.getBookCount(SeedScriptureData.RU_TRANSLATION_ID) else 0
-        val shouldSeedRu = existingRu == null || ruVerseCount < 30000 || ruBookCount < expectedBookCount
+        val shouldSeedRu = existingRu == null || ruVerseCount < 30000
 
         if (shouldSeedRu) {
             if (com.example.data.seed.BundledBibleLoader.assetExists(
@@ -55,14 +55,14 @@ abstract class MorningBibleDatabase : RoomDatabase() {
             ) {
                 onStatus?.invoke("Подготовка полной русской Библии офлайн...")
                 val extraEth = SeedScriptureData.buildRussianVerses()
-                    .filter { it.bookNumber in setOf(15, 16, 44) }
+                    .filter { it.bookNumber in setOf(44) }
                 val keepActive = existingRu?.isActive ?: true
                 com.example.data.seed.BundledBibleLoader.loadIntoDatabase(
                     context = context,
                     dao = dao,
                     translation = BibleTranslationEntity(
                         id = SeedScriptureData.RU_TRANSLATION_ID,
-                        name = "Русская Библия (Синодальная + эфиоп. отрывки)",
+                        name = "Русская Библия (Синод. + Эфиоп. канон + Апокрифы)",
                         language = "ru",
                         shortCode = "RU",
                         sourceFormat = "BUILT-IN",
@@ -96,6 +96,37 @@ abstract class MorningBibleDatabase : RoomDatabase() {
                     books = EthiopianCanonCatalog.toEntities(SeedScriptureData.RU_TRANSLATION_ID),
                     verses = ruVerses
                 )
+            }
+        } else if (ruBookCount < expectedBookCount) {
+            // Preserve all existing verses/bookmarks/notes while adding new catalog book rows
+            dao.insertBooks(EthiopianCanonCatalog.toEntities(SeedScriptureData.RU_TRANSLATION_ID))
+        }
+
+        // 1b) Upgrade/add full Ethiopian (1 Enoch, Jubilees) & apocryphal books (94..99) in-place
+        if (com.example.data.seed.BundledBibleLoader.assetExists(
+                context,
+                com.example.data.seed.BundledBibleLoader.EXTRA_RU_ASSET_NAME
+            )
+        ) {
+            val upgraded = com.example.data.seed.BundledBibleLoader.upgradeExtraBooksIfMissing(
+                context = context,
+                dao = dao,
+                translationId = SeedScriptureData.RU_TRANSLATION_ID,
+                assetName = com.example.data.seed.BundledBibleLoader.EXTRA_RU_ASSET_NAME
+            )
+            if (upgraded > 0 || ruBookCount < expectedBookCount) {
+                dao.updateTranslationStats(
+                    SeedScriptureData.RU_TRANSLATION_ID,
+                    expectedBookCount,
+                    dao.getVerseCount(SeedScriptureData.RU_TRANSLATION_ID)
+                )
+                // Keep translation title descriptive of included Ethiopian & apocryphal books
+                val latestRu = dao.getTranslationById(SeedScriptureData.RU_TRANSLATION_ID)
+                if (latestRu != null && latestRu.sourceFormat == "BUILT-IN") {
+                    dao.insertTranslation(
+                        latestRu.copy(name = "Русская Библия (Синод. + Эфиоп. + Апокрифы)")
+                    )
+                }
             }
         }
 

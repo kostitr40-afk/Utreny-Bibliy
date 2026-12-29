@@ -10,12 +10,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -40,152 +44,200 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalSacredNeon
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Reverent glowing Christian card used across the app.
- * Automatically reacts to both global neon intensity and the Bible reading dimmer slider.
- * Optionally draws delicate iconographic corner filigree arches.
+ * Reverent Christian card adapting cleanly to all 3 distinct themes:
+ * - SYSTEM (isFlat = true): calm paper-like flat surface, crisp hairline border, zero shadows.
+ * - LIGHT (isDark = false): raised 3D porcelain-white card with pillowy shadow & bevel rim.
+ * - DARK (isDark = true): lifted velvet-indigo 3D card with specular top edge, deep bottom lip & soft aura.
  */
 @Composable
 fun SacredNeonCard(
     modifier: Modifier = Modifier,
     glowMultiplier: Float = 1f,
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = 18.dp,
     goldAccentBorder: Boolean = false,
     ornateCorners: Boolean = false,
+    contentPadding: Dp = 14.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val tokens = LocalSacredNeon.current
     val effectiveAlpha = (tokens.neonIntensity * glowMultiplier).coerceIn(0f, 1f)
     val accent = if (goldAccentBorder) tokens.sacredGold else MaterialTheme.colorScheme.primary
-    val borderColor = if (goldAccentBorder) {
-        tokens.sacredGold.copy(alpha = 0.25f + 0.35f * effectiveAlpha)
-    } else {
-        MaterialTheme.colorScheme.primary.copy(
-            alpha = if (tokens.isDark) 0.14f + 0.38f * effectiveAlpha else 0.10f + 0.22f * effectiveAlpha
-        )
-    }
-
     val shape = RoundedCornerShape(cornerRadius)
-    val bevelBrush = if (tokens.isDark) {
-        Brush.verticalGradient(
+
+    val borderBrush = when {
+        tokens.isFlat -> Brush.verticalGradient(
             listOf(
-                accent.copy(alpha = (0.34f + 0.36f * effectiveAlpha).coerceIn(0.20f, 0.72f)),
-                borderColor.copy(alpha = 0.28f),
-                Color.Black.copy(alpha = 0.55f)
+                if (goldAccentBorder) tokens.sacredGold.copy(alpha = 0.40f) else MaterialTheme.colorScheme.outline,
+                if (goldAccentBorder) tokens.sacredGold.copy(alpha = 0.40f) else MaterialTheme.colorScheme.outline
             )
         )
-    } else {
-        Brush.verticalGradient(
+        tokens.isDark -> Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = (0.28f + 0.14f * effectiveAlpha).coerceIn(0.20f, 0.44f)),
+                accent.copy(alpha = (0.34f + 0.36f * effectiveAlpha).coerceIn(0.22f, 0.72f)),
+                Color(0xFF120A22).copy(alpha = 0.85f),
+                Color.Black.copy(alpha = 0.90f)
+            )
+        )
+        else -> Brush.verticalGradient(
             listOf(
                 Color.White,
-                accent.copy(alpha = 0.22f + 0.20f * effectiveAlpha),
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
-            )
-        )
-    }
-    val cardGradient = if (tokens.isDark) {
-        Brush.verticalGradient(
-            listOf(
-                Color(0xFF1D1336),
-                MaterialTheme.colorScheme.surfaceContainer,
-                Color(0xFF0E091B)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(
-                Color(0xFFFFFFFF),
-                Color(0xFFFBF8FF),
-                Color(0xFFF1E7FF)
+                Color(0xFFFDFBFF),
+                accent.copy(alpha = 0.24f + 0.20f * effectiveAlpha),
+                Color(0xFF9C7BCC).copy(alpha = 0.80f)
             )
         )
     }
 
-    val outlineColor = MaterialTheme.colorScheme.outline
-    val bottomRimColor = if (tokens.isDark) Color.Black.copy(alpha = 0.35f) else outlineColor.copy(alpha = 0.32f)
+    val cardGradient = when {
+        tokens.isFlat -> Brush.verticalGradient(
+            listOf(
+                MaterialTheme.colorScheme.surfaceContainer,
+                MaterialTheme.colorScheme.surfaceContainer
+            )
+        )
+        tokens.isDark -> Brush.verticalGradient(
+            listOf(
+                Color(0xFF2D1F52),
+                Color(0xFF20153B),
+                Color(0xFF140C28)
+            )
+        )
+        else -> Brush.verticalGradient(
+            listOf(
+                Color(0xFFFFFFFF),
+                Color(0xFFFAF6FF),
+                Color(0xFFE9DCFB)
+            )
+        )
+    }
+
+    val topSheenColor = when {
+        tokens.isFlat -> Color.Transparent
+        tokens.isDark -> Color.White.copy(alpha = 0.26f)
+        else -> Color.White.copy(alpha = 0.96f)
+    }
+    val bottomRimColor = when {
+        tokens.isFlat -> Color.Transparent
+        tokens.isDark -> Color.Black.copy(alpha = 0.72f)
+        else -> Color(0xFF8B6AB8).copy(alpha = 0.48f)
+    }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .drawBehind {
-                if (effectiveAlpha > 0.08f && tokens.isDark) {
-                    val haloColor = if (goldAccentBorder) tokens.sacredGold else tokens.glowPrimary
+                if (tokens.isFlat) return@drawBehind
+                if (tokens.isDark) {
+                    // Visible dark-mode 3D plinth: deep grounded shadow + colored ambient bottom glow
                     drawRoundRect(
-                        color = haloColor.copy(alpha = 0.11f * effectiveAlpha),
-                        topLeft = Offset(-3.dp.toPx(), -2.dp.toPx()),
-                        size = Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()),
-                        cornerRadius = CornerRadius(cornerRadius.toPx() + 4.dp.toPx())
+                        color = Color.Black.copy(alpha = 0.56f),
+                        topLeft = Offset(0.dp.toPx(), 4.dp.toPx()),
+                        size = Size(size.width, size.height + 2.dp.toPx()),
+                        cornerRadius = CornerRadius(cornerRadius.toPx() + 1.dp.toPx())
+                    )
+                    if (effectiveAlpha > 0.08f) {
+                        val haloColor = if (goldAccentBorder) tokens.sacredGold else tokens.glowPrimary
+                        drawRoundRect(
+                            color = haloColor.copy(alpha = 0.16f * effectiveAlpha),
+                            topLeft = Offset(-2.dp.toPx(), -1.5.dp.toPx()),
+                            size = Size(size.width + 4.dp.toPx(), size.height + 4.dp.toPx()),
+                            cornerRadius = CornerRadius(cornerRadius.toPx() + 3.dp.toPx())
+                        )
+                    }
+                } else {
+                    // Raised 3D pillowy light-mode under-shadow + bright top edge
+                    drawRoundRect(
+                        color = Color(0xFF7B57A8).copy(alpha = 0.18f),
+                        topLeft = Offset(1.dp.toPx(), 4.dp.toPx()),
+                        size = Size(size.width - 2.dp.toPx(), size.height + 2.dp.toPx()),
+                        cornerRadius = CornerRadius(cornerRadius.toPx() + 2.dp.toPx())
+                    )
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.78f),
+                        topLeft = Offset(-1.dp.toPx(), -1.5.dp.toPx()),
+                        size = Size(size.width + 1.dp.toPx(), size.height),
+                        cornerRadius = CornerRadius(cornerRadius.toPx() + 1.dp.toPx())
                     )
                 }
             },
         shape = shape,
         color = Color.Transparent,
-        tonalElevation = if (tokens.isDark) 3.dp else 2.dp,
-        shadowElevation = if (tokens.isDark) 4.dp else 6.dp,
-        border = BorderStroke(if (tokens.isDark) 1.dp else 1.25.dp, bevelBrush)
+        tonalElevation = if (tokens.isFlat) 0.dp else if (tokens.isDark) 4.dp else 4.dp,
+        shadowElevation = if (tokens.isFlat) 0.dp else if (tokens.isDark) 8.dp else 10.dp,
+        border = BorderStroke(
+            width = when {
+                tokens.isFlat -> 1.dp
+                tokens.isDark -> 1.35.dp
+                else -> 1.65.dp
+            },
+            brush = borderBrush
+        )
     ) {
         Column(
             modifier = Modifier
                 .background(cardGradient)
                 .drawWithContent {
                     drawContent()
-                    // Subtle volumetric top highlight & bottom bevel rim
-                    val insetX = (cornerRadius.toPx() * 0.65f).coerceAtMost(size.width / 3f)
-                    drawLine(
-                        color = if (tokens.isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.85f),
-                        start = Offset(insetX, 1.dp.toPx()),
-                        end = Offset(size.width - insetX, 1.dp.toPx()),
-                        strokeWidth = 1.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                    drawLine(
-                        color = bottomRimColor,
-                        start = Offset(insetX, size.height - 1.dp.toPx()),
-                        end = Offset(size.width - insetX, size.height - 1.dp.toPx()),
-                        strokeWidth = 1.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
+                    if (!tokens.isFlat) {
+                        val insetX = (cornerRadius.toPx() * 0.50f).coerceAtMost(size.width / 3.5f)
+                        drawLine(
+                            color = topSheenColor,
+                            start = Offset(insetX, 1.3.dp.toPx()),
+                            end = Offset(size.width - insetX, 1.3.dp.toPx()),
+                            strokeWidth = if (tokens.isDark) 1.5.dp.toPx() else 2.2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                        drawLine(
+                            color = bottomRimColor,
+                            start = Offset(insetX, size.height - 1.5.dp.toPx()),
+                            end = Offset(size.width - insetX, size.height - 1.5.dp.toPx()),
+                            strokeWidth = if (tokens.isDark) 2.2.dp.toPx() else 2.2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
 
-                    if (ornateCorners && effectiveAlpha > 0.05f) {
-                        val inset = 9.dp.toPx()
-                        val arm = 12.dp.toPx()
-                        val filigreeColor = accent.copy(alpha = (0.28f + 0.28f * effectiveAlpha).coerceIn(0.12f, 0.6f))
-                        val stroke = Stroke(width = 1.15.dp.toPx(), cap = StrokeCap.Round)
-                        val dotR = 1.3.dp.toPx()
+                    if (ornateCorners && !tokens.isFlat && effectiveAlpha > 0.05f) {
+                        val inset = 8.dp.toPx()
+                        val arm = 11.dp.toPx()
+                        val filigreeColor = accent.copy(alpha = (0.26f + 0.28f * effectiveAlpha).coerceIn(0.12f, 0.58f))
+                        val stroke = Stroke(width = 1.1.dp.toPx(), cap = StrokeCap.Round)
+                        val dotR = 1.2.dp.toPx()
 
-                        // Top-left arch
                         val tl = Path().apply {
                             moveTo(inset, inset + arm)
                             quadraticTo(inset, inset, inset + arm, inset)
                         }
                         drawPath(tl, filigreeColor, style = stroke)
-                        drawCircle(filigreeColor, dotR, Offset(inset + 2.5.dp.toPx(), inset + 2.5.dp.toPx()))
+                        drawCircle(filigreeColor, dotR, Offset(inset + 2.4.dp.toPx(), inset + 2.4.dp.toPx()))
 
-                        // Top-right arch
                         val tr = Path().apply {
                             moveTo(size.width - inset - arm, inset)
                             quadraticTo(size.width - inset, inset, size.width - inset, inset + arm)
                         }
                         drawPath(tr, filigreeColor, style = stroke)
-                        drawCircle(filigreeColor, dotR, Offset(size.width - inset - 2.5.dp.toPx(), inset + 2.5.dp.toPx()))
+                        drawCircle(filigreeColor, dotR, Offset(size.width - inset - 2.4.dp.toPx(), inset + 2.4.dp.toPx()))
 
-                        // Bottom-left arch
                         val bl = Path().apply {
                             moveTo(inset, size.height - inset - arm)
                             quadraticTo(inset, size.height - inset, inset + arm, size.height - inset)
                         }
                         drawPath(bl, filigreeColor, style = stroke)
 
-                        // Bottom-right arch
                         val br = Path().apply {
                             moveTo(size.width - inset - arm, size.height - inset)
                             quadraticTo(size.width - inset, size.height - inset, size.width - inset, size.height - inset - arm)
@@ -193,9 +245,167 @@ fun SacredNeonCard(
                         drawPath(br, filigreeColor, style = stroke)
                     }
                 }
-                .padding(16.dp),
+                .padding(contentPadding),
             content = content
         )
+    }
+}
+
+enum class CompactButtonStyle {
+    PRIMARY, TONAL, OUTLINED
+}
+
+/**
+ * Refined, compact button with a generous invisible 48.dp touch target for easy tapping
+ * while displaying a sleek 34.dp–36.dp pill that honors all 3 themes (flat, light 3D, dark 3D).
+ */
+@Composable
+fun SacredCompactButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    style: CompactButtonStyle = CompactButtonStyle.PRIMARY,
+    accentColor: Color? = null,
+    enabled: Boolean = true,
+    fullWidthPill: Boolean = false,
+    visualHeight: Dp = 35.dp,
+    testTag: String? = null
+) {
+    val tokens = LocalSacredNeon.current
+    val baseAccent = accentColor ?: MaterialTheme.colorScheme.primary
+    val effectiveAlpha = if (enabled) 1f else 0.45f
+
+    val bgBrush = when (style) {
+        CompactButtonStyle.PRIMARY -> when {
+            tokens.isFlat -> Brush.verticalGradient(listOf(baseAccent.copy(alpha = effectiveAlpha), baseAccent.copy(alpha = effectiveAlpha)))
+            tokens.isDark -> Brush.verticalGradient(
+                listOf(
+                    baseAccent.copy(alpha = 0.96f * effectiveAlpha),
+                    baseAccent.copy(alpha = 0.72f * effectiveAlpha)
+                )
+            )
+            else -> Brush.verticalGradient(
+                listOf(
+                    baseAccent.copy(alpha = 0.96f * effectiveAlpha),
+                    baseAccent.copy(alpha = 0.80f * effectiveAlpha)
+                )
+            )
+        }
+        CompactButtonStyle.TONAL -> Brush.verticalGradient(
+            listOf(
+                baseAccent.copy(alpha = (if (tokens.isDark) 0.28f else 0.14f) * effectiveAlpha),
+                baseAccent.copy(alpha = (if (tokens.isDark) 0.16f else 0.10f) * effectiveAlpha)
+            )
+        )
+        CompactButtonStyle.OUTLINED -> when {
+            tokens.isFlat -> Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+            tokens.isDark -> Brush.verticalGradient(
+                listOf(
+                    Color(0xFF332459).copy(alpha = effectiveAlpha),
+                    Color(0xFF1F1539).copy(alpha = effectiveAlpha)
+                )
+            )
+            else -> Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = effectiveAlpha),
+                    Color(0xFFF3ECFC).copy(alpha = effectiveAlpha)
+                )
+            )
+        }
+    }
+
+    val fgColor = when (style) {
+        CompactButtonStyle.PRIMARY -> {
+            if (baseAccent == tokens.sacredGold && tokens.isDark) Color(0xFF1D102A)
+            else Color.White
+        }
+        CompactButtonStyle.TONAL -> baseAccent
+        CompactButtonStyle.OUTLINED -> if (accentColor != null) accentColor else MaterialTheme.colorScheme.onSurface
+    }.copy(alpha = effectiveAlpha)
+
+    val borderStroke = when {
+        style == CompactButtonStyle.PRIMARY && tokens.isFlat -> null
+        style == CompactButtonStyle.PRIMARY && tokens.isDark -> BorderStroke(1.dp, Color.White.copy(alpha = 0.28f * effectiveAlpha))
+        style == CompactButtonStyle.PRIMARY -> BorderStroke(1.dp, Color.White.copy(alpha = 0.40f * effectiveAlpha))
+        style == CompactButtonStyle.TONAL -> BorderStroke(
+            width = if (tokens.isFlat) 0.8.dp else 1.dp,
+            color = baseAccent.copy(alpha = (if (tokens.isDark) 0.42f else 0.26f) * effectiveAlpha)
+        )
+        tokens.isFlat -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        tokens.isDark -> BorderStroke(
+            1.dp,
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.24f * effectiveAlpha),
+                    baseAccent.copy(alpha = 0.30f * effectiveAlpha),
+                    Color.Black.copy(alpha = 0.65f * effectiveAlpha)
+                )
+            )
+        )
+        else -> BorderStroke(
+            1.2.dp,
+            Brush.verticalGradient(
+                listOf(
+                    Color.White,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.85f * effectiveAlpha)
+                )
+            )
+        )
+    }
+
+    val shadow = when {
+        tokens.isFlat || !enabled -> 0.dp
+        style == CompactButtonStyle.PRIMARY -> if (tokens.isDark) 5.dp else 6.dp
+        style == CompactButtonStyle.OUTLINED -> if (tokens.isDark) 4.dp else 5.dp
+        else -> if (tokens.isDark) 2.dp else 2.dp
+    }
+
+    val taggedMod = if (testTag != null) modifier.testTag(testTag) else modifier
+
+    Box(
+        modifier = taggedMod
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = (if (fullWidthPill) Modifier.fillMaxWidth() else Modifier)
+                .height(visualHeight),
+            shape = RoundedCornerShape(11.dp),
+            color = Color.Transparent,
+            shadowElevation = shadow,
+            border = borderStroke
+        ) {
+            Row(
+                modifier = Modifier
+                    .background(bgBrush)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = fgColor,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 12.5.sp,
+                        fontWeight = if (style == CompactButtonStyle.PRIMARY) FontWeight.SemiBold else FontWeight.Medium
+                    ),
+                    color = fgColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
@@ -321,25 +531,25 @@ fun ChristianDawnCrossArt(
         }
 
         // Cross outer neon aura
-        val barWidth = w * 0.08f
-        val crossTop = cy - h * 0.26f
+        val barWidth = w * 0.088f
+        val crossTop = cy - h * 0.27f
         val crossBottom = cy + h * 0.28f
         val armY = cy - h * 0.06f
-        val armHalf = w * 0.18f
+        val armHalf = w * 0.19f
 
-        val auraAlpha = (0.42f + 0.22f * breath).coerceIn(0.25f, 0.72f)
+        val auraAlpha = (0.44f + 0.22f * breath).coerceIn(0.26f, 0.74f)
         drawLine(
             color = primary.copy(alpha = auraAlpha),
             start = Offset(cx, crossTop),
             end = Offset(cx, crossBottom),
-            strokeWidth = barWidth * (1.85f + 0.2f * breath),
+            strokeWidth = barWidth * (1.88f + 0.18f * breath),
             cap = StrokeCap.Round
         )
         drawLine(
             color = primary.copy(alpha = auraAlpha),
             start = Offset(cx - armHalf, armY),
             end = Offset(cx + armHalf, armY),
-            strokeWidth = barWidth * (1.85f + 0.2f * breath),
+            strokeWidth = barWidth * (1.88f + 0.18f * breath),
             cap = StrokeCap.Round
         )
 
@@ -349,29 +559,39 @@ fun ChristianDawnCrossArt(
             color = crossCore,
             start = Offset(cx, crossTop),
             end = Offset(cx, crossBottom),
-            strokeWidth = barWidth * 0.85f,
+            strokeWidth = barWidth * 0.88f,
             cap = StrokeCap.Round
         )
         drawLine(
             color = crossCore,
             start = Offset(cx - armHalf, armY),
             end = Offset(cx + armHalf, armY),
-            strokeWidth = barWidth * 0.85f,
+            strokeWidth = barWidth * 0.88f,
             cap = StrokeCap.Round
         )
 
-        // Graceful open Scripture horizon at the base
-        val bookY = h * 0.82f
+        // Graceful double-layered open Scripture book at the base
+        val bookY = h * 0.80f
         val leftPage = Path().apply {
-            moveTo(cx, bookY + h * 0.06f)
-            quadraticTo(cx - w * 0.16f, bookY - h * 0.02f, cx - w * 0.30f, bookY + h * 0.03f)
+            moveTo(cx, bookY + h * 0.07f)
+            quadraticTo(cx - w * 0.17f, bookY - h * 0.025f, cx - w * 0.34f, bookY + h * 0.03f)
         }
         val rightPage = Path().apply {
-            moveTo(cx, bookY + h * 0.06f)
-            quadraticTo(cx + w * 0.16f, bookY - h * 0.02f, cx + w * 0.30f, bookY + h * 0.03f)
+            moveTo(cx, bookY + h * 0.07f)
+            quadraticTo(cx + w * 0.17f, bookY - h * 0.025f, cx + w * 0.34f, bookY + h * 0.03f)
         }
-        drawPath(leftPage, color = secondary.copy(alpha = 0.88f), style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round))
-        drawPath(rightPage, color = secondary.copy(alpha = 0.88f), style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round))
+        val leftCover = Path().apply {
+            moveTo(cx, bookY + h * 0.105f)
+            quadraticTo(cx - w * 0.17f, bookY + h * 0.02f, cx - w * 0.36f, bookY + h * 0.07f)
+        }
+        val rightCover = Path().apply {
+            moveTo(cx, bookY + h * 0.105f)
+            quadraticTo(cx + w * 0.17f, bookY + h * 0.02f, cx + w * 0.36f, bookY + h * 0.07f)
+        }
+        drawPath(leftCover, color = primary.copy(alpha = 0.55f), style = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(rightCover, color = primary.copy(alpha = 0.55f), style = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(leftPage, color = secondary.copy(alpha = 0.94f), style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(rightPage, color = secondary.copy(alpha = 0.94f), style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 

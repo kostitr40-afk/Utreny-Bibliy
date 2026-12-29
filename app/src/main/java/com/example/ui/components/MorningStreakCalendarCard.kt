@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.calendar.ChristianCalendarHelper
 import com.example.data.calendar.ChristianFeastInfo
 import com.example.data.calendar.DayStreakCell
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalSacredNeon
 import com.example.ui.theme.LoraFontFamily
@@ -79,11 +80,12 @@ fun MorningStreakCalendarCard(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalSacredNeon.current
+    val s = LocalAppStrings.current
     var showCalendarDialog by remember { mutableStateOf(false) }
 
     val buttonContainer by animateColorAsState(
         targetValue = if (isTodayCompleted) {
-            tokens.sacredGold.copy(alpha = 0.22f)
+            tokens.sacredGold
         } else {
             MaterialTheme.colorScheme.primary
         },
@@ -91,9 +93,9 @@ fun MorningStreakCalendarCard(
     )
     val buttonContent by animateColorAsState(
         targetValue = if (isTodayCompleted) {
-            tokens.sacredGold
+            Color(0xFF1A1025)
         } else {
-            MaterialTheme.colorScheme.onPrimary
+            Color.White
         },
         label = "checkin_fg"
     )
@@ -178,15 +180,15 @@ fun MorningStreakCalendarCard(
         ) {
             StreakStatChip(
                 icon = Icons.Default.LocalFireDepartment,
-                label = "Серия",
-                value = "$currentStreak дн.",
+                label = s.streakLabel,
+                value = "$currentStreak ${if (s.langCode == "uk") "дн." else "дн."}",
                 accent = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f)
             )
             StreakStatChip(
                 icon = Icons.Default.WorkspacePremium,
-                label = "Рекорд",
-                value = "$bestStreak дн.",
+                label = s.recordLabel,
+                value = "$bestStreak ${if (s.langCode == "uk") "дн." else "дн."}",
                 accent = tokens.sacredGold,
                 modifier = Modifier.weight(1f)
             )
@@ -203,13 +205,13 @@ fun MorningStreakCalendarCard(
             last7Days.forEach { day ->
                 val dotBg = when {
                     day.isCompleted -> tokens.sacredGold
-                    day.isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                    day.isToday -> MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.surfaceContainerHigh
                 }
                 val dotBorder = when {
-                    day.isToday -> MaterialTheme.colorScheme.primary
-                    day.feast?.isMajorFeast == true -> tokens.sacredGold.copy(alpha = 0.7f)
-                    else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                    day.isToday -> if (tokens.isDark) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.primary
+                    day.feast?.isMajorFeast == true -> tokens.sacredGold
+                    else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
                 }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -243,7 +245,7 @@ fun MorningStreakCalendarCard(
                         if (day.isCompleted) {
                             Icon(
                                 imageVector = Icons.Default.Check,
-                                contentDescription = "Утро завершено",
+                                contentDescription = s.checkInDone,
                                 tint = Color(0xFF1A1025),
                                 modifier = Modifier.size(18.dp)
                             )
@@ -255,7 +257,7 @@ fun MorningStreakCalendarCard(
                                     fontSize = 13.sp,
                                     fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Medium
                                 ),
-                                color = if (day.isToday) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                color = if (day.isToday) Color.White else MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 softWrap = false
@@ -289,7 +291,7 @@ fun MorningStreakCalendarCard(
                     containerColor = buttonContainer,
                     contentColor = buttonContent
                 ),
-                border = if (isTodayCompleted) BorderStroke(1.dp, tokens.sacredGold.copy(alpha = 0.6f)) else null,
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = if (tokens.isDark) 3.dp else 5.dp),
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
@@ -299,18 +301,18 @@ fun MorningStreakCalendarCard(
                 if (isTodayCompleted) {
                     Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Аминь • готово", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(s.checkInDone, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else {
                     SmallCrossGlyph(color = buttonContent, size = 13.dp)
                     Spacer(Modifier.width(6.dp))
-                    Text("Аминь — готово", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(s.checkInPending, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             OutlinedButton(
                 onClick = { showCalendarDialog = true },
                 modifier = Modifier.height(48.dp).testTag("calendar_dialog_button")
             ) {
-                Text("Календарь", maxLines = 1, softWrap = false)
+                Text(s.calendarLabel, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -376,14 +378,15 @@ private fun ChristianCalendarMonthDialog(
     onDismiss: () -> Unit
 ) {
     val tokens = LocalSacredNeon.current
+    val s = LocalAppStrings.current
     val initialCal = remember { Calendar.getInstance() }
     var displayedYear by remember { mutableIntStateOf(initialCal.get(Calendar.YEAR)) }
     var displayedMonth by remember { mutableIntStateOf(initialCal.get(Calendar.MONTH)) }
     var selectedCell by remember { mutableStateOf<DayStreakCell?>(null) }
 
-    val monthTitle = remember(displayedYear, displayedMonth) {
+    val monthTitle = remember(displayedYear, displayedMonth, s.langCode) {
         val c = Calendar.getInstance().apply { set(displayedYear, displayedMonth, 1) }
-        SimpleDateFormat("LLLL yyyy", Locale.forLanguageTag("ru")).format(c.time)
+        SimpleDateFormat("LLLL yyyy", Locale.forLanguageTag(s.langCode)).format(c.time)
             .replaceFirstChar { it.uppercaseChar() }
     }
     val cells = remember(displayedYear, displayedMonth, completedDateKeys) {
@@ -451,14 +454,14 @@ private fun ChristianCalendarMonthDialog(
                 ) {
                     StreakStatChip(
                         icon = Icons.Default.LocalFireDepartment,
-                        label = "Серия",
+                        label = s.streakLabel,
                         value = "$currentStreak дн.",
                         accent = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
                     )
                     StreakStatChip(
                         icon = Icons.Default.WorkspacePremium,
-                        label = "Рекорд",
+                        label = s.recordLabel,
                         value = "$bestStreak дн.",
                         accent = tokens.sacredGold,
                         modifier = Modifier.weight(1f)
@@ -466,8 +469,13 @@ private fun ChristianCalendarMonthDialog(
                 }
 
                 // Weekday labels (Mon-Sun)
+                val weekDays = if (s.langCode == "uk") {
+                    listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд")
+                } else {
+                    listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+                }
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach { d ->
+                    weekDays.forEach { d ->
                         Text(
                             text = d,
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),

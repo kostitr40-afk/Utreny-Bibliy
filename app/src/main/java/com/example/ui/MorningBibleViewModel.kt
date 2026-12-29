@@ -405,6 +405,7 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
     fun skipTtsNext() = ttsManager.skipNextVerse()
     fun skipTtsPrev() = ttsManager.skipPrevVerse()
     fun setTtsRate(rate: Float) = ttsManager.setSpeechRate(rate)
+    fun setTtsPreferMale(preferMale: Boolean) = ttsManager.setPreferMaleVoice(preferMale)
     fun setTtsDucking(enabled: Boolean) = ttsManager.setAutoDuckWorship(enabled)
     fun clearTtsError() = ttsManager.clearError()
 
@@ -675,15 +676,40 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
                 Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
         }
+        val uriStr = uri.toString()
         val name = resolveFileName(uri) ?: "Аудиофайл"
+        val p = preferences.value
+        val isUk = p.uiLanguage == "uk"
         viewModelScope.launch {
             if (isFallback) {
-                prefsRepo.setFallbackLocalAudio(uri.toString(), name)
-                _statusMessage.value = "Резервный трек сохранён: $name"
+                prefsRepo.setFallbackLocalAudio(uriStr, name)
+                _statusMessage.value = if (isUk) "Резервний файл збережено: $name" else "Резервный трек сохранён: $name"
             } else {
-                prefsRepo.setLocalAudio(uri.toString(), name)
+                // Make single file and folder mutually exclusive so Play always starts what the user just picked
+                _localFolderTracks.value = emptyList()
+                prefsRepo.setLocalFolder("", "")
+                prefsRepo.setLocalAudio(uriStr, name)
                 prefsRepo.setMusicMode(WorshipMusicMode.LOCAL_FILE)
-                _statusMessage.value = "Выбран файл прославления: $name"
+                val track = WorshipTrackItem(
+                    id = uriStr,
+                    title = name,
+                    subtitle = if (isUk) "Файл із телефона" else "Файл с телефона",
+                    url = uriStr,
+                    sourceType = if (isUk) "Офлайн" else "Офлайн"
+                )
+                WorshipAudioController.playTrack(
+                    context = app,
+                    title = track.title,
+                    subtitle = track.subtitle,
+                    uri = track.url,
+                    volume = p.worshipVolume,
+                    fadeInSeconds = 0,
+                    fallbackUri = p.fallbackLocalUri,
+                    fallbackName = p.fallbackLocalName,
+                    playlist = listOf(track),
+                    startIndex = 0
+                )
+                _statusMessage.value = if (isUk) "Увімкнено: $name" else "Включено: $name"
             }
         }
     }
@@ -697,14 +723,31 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
         }
         val folderName = treeUri.lastPathSegment?.substringAfterLast(':').orEmpty().ifBlank { "Папка с музыкой" }
         val scanned = WorshipAudioController.scanLocalAudioFolder(app, treeUri.toString())
+        val p = preferences.value
+        val isUk = p.uiLanguage == "uk"
         _localFolderTracks.value = scanned
         viewModelScope.launch {
+            // Clear previous single file selection so folder playback is unambiguous
+            prefsRepo.setLocalAudio("", "")
             prefsRepo.setLocalFolder(treeUri.toString(), folderName)
             prefsRepo.setMusicMode(WorshipMusicMode.LOCAL_FILE)
-            _statusMessage.value = if (scanned.isNotEmpty()) {
-                "Найдено треков в папке: ${scanned.size}"
+            if (scanned.isNotEmpty()) {
+                val first = scanned.first()
+                WorshipAudioController.playTrack(
+                    context = app,
+                    title = first.title,
+                    subtitle = first.subtitle,
+                    uri = first.url,
+                    volume = p.worshipVolume,
+                    fadeInSeconds = 0,
+                    fallbackUri = p.fallbackLocalUri,
+                    fallbackName = p.fallbackLocalName,
+                    playlist = scanned,
+                    startIndex = 0
+                )
+                _statusMessage.value = if (isUk) "Папка: ${scanned.size} треків • грає перший" else "Найдено треков: ${scanned.size} • играет первый"
             } else {
-                "В выбранной папке не найдены аудиофайлы"
+                _statusMessage.value = if (isUk) "У папці не знайдено аудіофайлів" else "В выбранной папке не найдены аудиофайлы"
             }
         }
     }
@@ -893,7 +936,23 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun togglePlayPause() {
-        if (WorshipAudioController.state.value.currentUri.isBlank()) {
+        val current = WorshipAudioController.state.value
+        val p = preferences.value
+        if (current.isPlaying) {
+            WorshipAudioController.togglePlayPause(app)
+            return
+        }
+        val needsFreshStart = when {
+            current.currentUri.isBlank() -> true
+            p.musicMode == WorshipMusicMode.LOCAL_FILE &&
+                p.localAudioUri.isNotBlank() &&
+                current.currentUri != p.localAudioUri -> true
+            p.musicMode == WorshipMusicMode.SAVED_URL &&
+                p.savedStreamUrl.isNotBlank() &&
+                current.currentUri != p.savedStreamUrl -> true
+            else -> false
+        }
+        if (needsFreshStart) {
             playCurrentConfiguredWorship(useAlarmFade = false)
         } else {
             WorshipAudioController.togglePlayPause(app)
@@ -962,6 +1021,23 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
             repo.deleteAlarmById(alarm.id)
             _statusMessage.value = "Расписание удалено"
         }
+    }
+
+    fun disableAllAlarms() {
+        val currentAlarms = alarms.value
+        currentAlarms.forEach { alarm ->
+            AlarmScheduler.cancel(app, alarm.id)
+        }
+        viewModelScope.launch {
+            currentAlarms.filter { it.enabled }.forEach { alarm ->
+                repo.updateAlarm(alarm.copy(enabled = false))
+            }
+        }
+    }
+
+    fun stopAllAudioForExit() {
+        ttsManager.stop()
+        WorshipAudioController.stop(app)
     }
 
     // === Theme & Reading Preferences ===

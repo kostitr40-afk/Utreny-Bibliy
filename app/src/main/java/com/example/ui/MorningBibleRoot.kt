@@ -49,12 +49,18 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.UiStrings
 import androidx.compose.ui.Alignment
@@ -121,6 +127,8 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
     val planProgressList by viewModel.planProgressList.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    var showExitDialog by remember { mutableStateOf(false) }
+    val rootContext = LocalContext.current
     LaunchedEffect(statusMessage) {
         if (!statusMessage.isNullOrBlank()) {
             snackbarHostState.showSnackbar(statusMessage!!)
@@ -250,6 +258,7 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                                     viewModel.playCurrentConfiguredWorship(useAlarmFade = true)
                                     viewModel.triggerMorningWakeupOverlay("Утренняя молитва", autoOpenBible = true)
                                 },
+                                onRequestExit = { showExitDialog = true },
                                 modifier = contentModifier
                             )
 
@@ -275,6 +284,7 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                                 onSkipTtsPrev = viewModel::skipTtsPrev,
                                 onSkipTtsNext = viewModel::skipTtsNext,
                                 onSetTtsRate = viewModel::setTtsRate,
+                                onSetTtsPreferMale = viewModel::setTtsPreferMale,
                                 onSetTtsDucking = viewModel::setTtsDucking,
                                 onSelectScripture = { b, c, v -> viewModel.openScripture(b, c, v) },
                                 onLiveScrollChanged = viewModel::updateLiveScrollState,
@@ -347,6 +357,7 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                                 onDeleteTranslation = viewModel::deleteTranslation,
                                 onImportBibleUri = viewModel::importBibleFile,
                                 onUpdateMorningBlocks = viewModel::setMorningBlocks,
+                                onRequestExit = { showExitDialog = true },
                                 modifier = contentModifier
                             )
                         }
@@ -498,6 +509,69 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                         )
                     }
                 }
+            }
+            // === Exit App Confirmation Dialog (asks about keeping enabled alarms) ===
+            if (showExitDialog) {
+                val hasActiveAlarm = alarms.any { it.enabled }
+                AlertDialog(
+                    onDismissRequest = { showExitDialog = false },
+                    title = {
+                        Text(if (hasActiveAlarm) appStrings.exitKeepAlarmTitle else appStrings.exitDialogTitle)
+                    },
+                    text = {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = if (hasActiveAlarm) appStrings.exitKeepAlarmBody else appStrings.exitDialogBody,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            if (hasActiveAlarm) {
+                                Button(
+                                    onClick = {
+                                        showExitDialog = false
+                                        viewModel.stopAllAudioForExit()
+                                        (rootContext as? Activity)?.finishAffinity()
+                                    },
+                                    modifier = Modifier.fillMaxWidth().testTag("exit_keep_alarm_button")
+                                ) {
+                                    Text(appStrings.exitKeepAndClose)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        showExitDialog = false
+                                        viewModel.disableAllAlarms()
+                                        viewModel.stopAllAudioForExit()
+                                        (rootContext as? Activity)?.finishAffinity()
+                                    },
+                                    modifier = Modifier.fillMaxWidth().testTag("exit_disable_alarm_button")
+                                ) {
+                                    Text(appStrings.exitDisableAndClose)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        if (!hasActiveAlarm) {
+                            Button(
+                                onClick = {
+                                    showExitDialog = false
+                                    viewModel.stopAllAudioForExit()
+                                    (rootContext as? Activity)?.finishAffinity()
+                                },
+                                modifier = Modifier.testTag("exit_confirm_button")
+                            ) {
+                                Text(appStrings.exitConfirm)
+                            }
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showExitDialog = false }) {
+                            Text(appStrings.cancel)
+                        }
+                    }
+                )
             }
         }
     }

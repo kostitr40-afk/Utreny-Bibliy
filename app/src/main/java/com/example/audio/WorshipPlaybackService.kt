@@ -291,6 +291,9 @@ class WorshipPlaybackService : MediaSessionService() {
                 if (p.isPlaying) {
                     p.pause()
                 } else if (p.mediaItemCount > 0) {
+                    if (p.playbackState == Player.STATE_IDLE) {
+                        p.prepare()
+                    }
                     p.play()
                 }
                 updateForegroundNotification()

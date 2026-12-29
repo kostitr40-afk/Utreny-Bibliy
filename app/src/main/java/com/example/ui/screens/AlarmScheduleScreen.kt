@@ -24,12 +24,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material3.AlertDialog
@@ -109,6 +112,7 @@ fun AlarmScheduleScreen(
     }
 
     var editingAlarm by remember { mutableStateOf<AlarmScheduleEntity?>(null) }
+    var showChecklist by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -165,6 +169,7 @@ fun AlarmScheduleScreen(
                 items(alarms, key = { it.id }) { alarm ->
                     SacredNeonCard(
                         modifier = Modifier.clickable { editingAlarm = alarm },
+                        cornerRadius = 16.dp,
                         glowMultiplier = if (alarm.enabled) 1f else 0.35f,
                         goldAccentBorder = alarm.enabled
                     ) {
@@ -174,23 +179,29 @@ fun AlarmScheduleScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "%02d:%02d".format(alarm.hour, alarm.minute),
+                                        style = MaterialTheme.typography.headlineLarge.copy(
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontSize = 30.sp
+                                        ),
+                                        color = if (alarm.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = AlarmScheduler.formatDaysMask(alarm.daysMask),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(bottom = 4.dp)
+                                    )
+                                }
                                 Text(
-                                    text = "%02d:%02d".format(alarm.hour, alarm.minute),
-                                    style = MaterialTheme.typography.displayLarge.copy(
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 36.sp
-                                    ),
-                                    color = if (alarm.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(alarm.label, style = MaterialTheme.typography.titleMedium)
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = AlarmScheduler.formatDaysMask(alarm.daysMask),
+                                    text = alarm.label,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.primary
+                                    maxLines = 1
                                 )
                             }
-                            Column(horizontalAlignment = Alignment.End) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Switch(
                                     checked = alarm.enabled,
                                     onCheckedChange = { onToggleAlarm(alarm, it) },
@@ -200,14 +211,14 @@ fun AlarmScheduleScreen(
                                     onClick = { onDeleteAlarm(alarm) },
                                     modifier = Modifier.testTag("delete_alarm_${alarm.id}")
                                 ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Удалить расписание")
+                                    Icon(Icons.Default.Delete, contentDescription = "Удалить расписание", modifier = Modifier.size(20.dp))
                                 }
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Spacer(Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             SacredPillBadge(
-                                "${if (s.langCode == "uk") "Плавно" else "Плавно"} ${alarm.fadeInSeconds}${if (s.langCode == "uk") "с" else "с"}",
+                                "${if (s.langCode == "uk") "Плавно" else "Плавно"} ${alarm.fadeInSeconds}с",
                                 MaterialTheme.colorScheme.secondary
                             )
                             if (alarm.autoOpenBible) {
@@ -222,56 +233,79 @@ fun AlarmScheduleScreen(
             }
 
             item {
-                Spacer(Modifier.height(4.dp))
-                ChristianCrossDivider(label = s.alarmReliabilityHeader)
-                Spacer(Modifier.height(8.dp))
-                SacredNeonCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = tokens.sacredGold, modifier = Modifier.size(20.dp))
+                val okCount = listOf(
+                    readiness.exactAlarmAllowed,
+                    readiness.fullScreenAllowed,
+                    readiness.notificationsEnabled,
+                    readiness.batteryUnrestricted
+                ).count { it }
+                val allOk = okCount == 4
+                Spacer(Modifier.height(2.dp))
+                SacredNeonCard(
+                    modifier = Modifier
+                        .clickable { showChecklist = !showChecklist }
+                        .testTag("alarm_reliability_toggle"),
+                    cornerRadius = 16.dp,
+                    glowMultiplier = 0.6f
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PhoneAndroid,
+                            contentDescription = null,
+                            tint = if (allOk) tokens.statusReady else StatusWarnAmber,
+                            modifier = Modifier.size(20.dp)
+                        )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            if (s.langCode == "uk") "Надійний запуск вранці" else "Надёжный запуск утром",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = tokens.sacredGold
+                            text = if (s.langCode == "uk") "Надійний запуск" else "Надёжный запуск",
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        SacredPillBadge(
+                            text = if (allOk) "$okCount/4 ✓" else "$okCount/4",
+                            accentColor = if (allOk) tokens.statusReady else StatusWarnAmber
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            imageVector = if (showChecklist) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        if (s.langCode == "uk") {
-                            "Щоб будильник точно спрацював вранці, увімкніть потрібні дозволи нижче."
-                        } else {
-                            "Чтобы будильник точно сработал утром, включите нужные разрешения ниже."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    ReadinessRow(
-                        label = if (s.langCode == "uk") "Точні будильники" else "Точные будильники",
-                        ok = readiness.exactAlarmAllowed,
-                        onFix = { OxygenOsHelper.openExactAlarmSettings(context) }
-                    )
-                    ReadinessRow(
-                        label = if (s.langCode == "uk") "Показ поверх екрана блокування" else "Показ поверх экрана блокировки",
-                        ok = readiness.fullScreenAllowed,
-                        onFix = { OxygenOsHelper.openFullScreenIntentSettings(context) }
-                    )
-                    ReadinessRow(
-                        label = if (s.langCode == "uk") "Сповіщення" else "Уведомления",
-                        ok = readiness.notificationsEnabled,
-                        onFix = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                OxygenOsHelper.openAppDetails(context)
-                            }
+                    AnimatedVisibility(visible = showChecklist) {
+                        Column(modifier = Modifier.padding(top = 8.dp)) {
+                            ReadinessRow(
+                                label = if (s.langCode == "uk") "Точні будильники" else "Точные будильники",
+                                ok = readiness.exactAlarmAllowed,
+                                onFix = { OxygenOsHelper.openExactAlarmSettings(context) }
+                            )
+                            ReadinessRow(
+                                label = if (s.langCode == "uk") "Поверх екрана блокування" else "Поверх экрана блокировки",
+                                ok = readiness.fullScreenAllowed,
+                                onFix = { OxygenOsHelper.openFullScreenIntentSettings(context) }
+                            )
+                            ReadinessRow(
+                                label = if (s.langCode == "uk") "Сповіщення" else "Уведомления",
+                                ok = readiness.notificationsEnabled,
+                                onFix = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        OxygenOsHelper.openAppDetails(context)
+                                    }
+                                }
+                            )
+                            ReadinessRow(
+                                label = if (s.langCode == "uk") "Робота у фоні" else "Работа в фоне",
+                                ok = readiness.batteryUnrestricted,
+                                onFix = { OxygenOsHelper.openBatteryOptimizationSettings(context) }
+                            )
                         }
-                    )
-                    ReadinessRow(
-                        label = if (s.langCode == "uk") "Робота у фоні без обмежень" else "Работа в фоне без ограничений",
-                        ok = readiness.batteryUnrestricted,
-                        onFix = { OxygenOsHelper.openBatteryOptimizationSettings(context) }
-                    )
+                    }
                 }
             }
         }

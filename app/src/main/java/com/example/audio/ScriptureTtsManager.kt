@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import com.example.data.db.BibleVerseEntity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,14 +17,17 @@ data class TtsUiState(
     val isSpeaking: Boolean = false,
     val activeVerseNumber: Int? = null,
     val activeLabel: String = "",
-    val speechRate: Float = 0.92f,
+    val speechRate: Float = 0.88f,
     val autoDuckWorship: Boolean = true,
+    val preferMaleVoice: Boolean = true,
+    val activeVoiceLabel: String = "",
     val errorMessage: String? = null
 )
 
 /**
  * On-device Android TextToSpeech manager that reads Scripture verses or morning devotionals
  * aloud ON TOP OF background worship music, automatically ducking the worship volume while speaking.
+ * Prefers a calm, offline male Russian/Ukrainian voice when available.
  */
 class ScriptureTtsManager(private val context: Context) {
 
@@ -31,6 +35,7 @@ class ScriptureTtsManager(private val context: Context) {
     private var verseQueue: List<BibleVerseEntity> = emptyList()
     private var queueIndex: Int = 0
     private var readingChapterMode: Boolean = false
+    private var lastLangCode: String = "ru"
 
     private val _state = MutableStateFlow(TtsUiState())
     val state: StateFlow<TtsUiState> = _state.asStateFlow()
@@ -43,9 +48,8 @@ class ScriptureTtsManager(private val context: Context) {
         tts = TextToSpeech(context.applicationContext) { status ->
             val ok = status == TextToSpeech.SUCCESS
             if (ok) {
-                setLanguage("ru")
+                applyLanguageAndVoice(lastLangCode)
                 tts?.setSpeechRate(_state.value.speechRate)
-                tts?.setPitch(0.96f)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         if (_state.value.autoDuckWorship) {
@@ -81,24 +85,134 @@ class ScriptureTtsManager(private val context: Context) {
         }
     }
 
-    private fun setLanguage(langCode: String) {
+    private fun applyLanguageAndVoice(langCode: String) {
+        val engine = tts ?: return
+        lastLangCode = langCode
         val normalized = langCode.lowercase()
-        val locale = when {
-            normalized.startsWith("en") -> Locale.US
-            normalized.startsWith("uk") -> Locale.forLanguageTag("uk-UA")
+        val targetLangPrefix = when {
+            normalized.startsWith("en") -> "en"
+            normalized.startsWith("uk") -> "uk"
+            else -> "ru"
+        }
+        val locale = when (targetLangPrefix) {
+            "en" -> Locale.US
+            "uk" -> Locale.forLanguageTag("uk-UA")
             else -> Locale.forLanguageTag("ru-RU")
         }
-        val result = tts?.setLanguage(locale)
-        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-            // Fall back to Russian or device default if Ukrainian voice pack isn't installed
-            val fallback = if (normalized.startsWith("uk")) {
-                tts?.setLanguage(Locale.forLanguageTag("ru-RU"))
+
+        val result = engine.setLanguage(locale)
+        val effectiveLangPrefix = if (
+            result == TextToSpeech.LANG_MISSING_DATA ||
+            result == TextToSpeech.LANG_NOT_SUPPORTED
+        ) {
+            if (targetLangPrefix == "uk") {
+                val ruRes = engine.setLanguage(Locale.forLanguageTag("ru-RU"))
+                if (ruRes == TextToSpeech.LANG_MISSING_DATA || ruRes == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    engine.setLanguage(Locale.getDefault())
+                    Locale.getDefault().language.lowercase()
+                } else {
+                    "ru"
+                }
             } else {
-                TextToSpeech.LANG_NOT_SUPPORTED
+                engine.setLanguage(Locale.getDefault())
+                Locale.getDefault().language.lowercase()
             }
-            if (fallback == TextToSpeech.LANG_MISSING_DATA || fallback == TextToSpeech.LANG_NOT_SUPPORTED) {
-                tts?.setLanguage(Locale.getDefault())
+        } else {
+            targetLangPrefix
+        }
+
+        val preferMale = _state.value.preferMaleVoice
+        val bestVoice = selectBestVoice(engine, effectiveLangPrefix, preferMale)
+        if (bestVoice != null) {
+            runCatching { engine.voice = bestVoice }
+            val explicitMale = isLikelyMaleVoice(bestVoice)
+            val pitch = when {
+                preferMale && explicitMale -> 0.94f
+                preferMale -> 0.86f
+                else -> 0.98f
             }
+            engine.setPitch(pitch)
+            val label = when {
+                preferMale && explicitMale -> "Мужской спокойный"
+                preferMale -> "Смягчённый мужской тон"
+                else -> "Стандартный голос"
+            }
+            _state.update { it.copy(activeVoiceLabel = label) }
+        } else {
+            engine.setPitch(if (preferMale) 0.86f else 0.98f)
+            _state.update {
+                it.copy(
+                    activeVoiceLabel = if (preferMale) "Смягчённый мужской тон" else "Стандартный голос"
+                )
+            }
+        }
+        engine.setSpeechRate(_state.value.speechRate)
+    }
+
+    private fun selectBestVoice(
+        engine: TextToSpeech,
+        langPrefix: String,
+        preferMale: Boolean
+    ): Voice? {
+        val allVoices = runCatching { engine.voices }.getOrNull().orEmpty()
+        val matching = allVoices.filter { v ->
+            v.locale?.language?.lowercase()?.startsWith(langPrefix) == true
+        }
+        if (matching.isEmpty()) return null
+
+        return matching.maxByOrNull { v ->
+            var score = 0
+            // Strongly prefer offline voices so reading works without internet
+            if (!v.isNetworkConnectionRequired) score += 200 else score -= 50
+            // Prefer higher natural quality
+            score += when {
+                v.quality >= Voice.QUALITY_VERY_HIGH -> 100
+                v.quality >= Voice.QUALITY_HIGH -> 70
+                v.quality >= Voice.QUALITY_NORMAL -> 30
+                else -> 0
+            }
+            // Prefer less latency
+            if (v.latency <= Voice.LATENCY_NORMAL) score += 15
+
+            val nameLower = v.name.lowercase()
+            // Bonus for natural neural/wavenet/network-less modern voices
+            if (nameLower.contains("neural") || nameLower.contains("natural") || nameLower.contains("wavenet")) {
+                score += 45
+            }
+            if (preferMale) {
+                if (isLikelyMaleVoice(v)) score += 180
+                if (isLikelyFemaleVoice(v)) score -= 120
+            }
+            score
+        }
+    }
+
+    private fun isLikelyMaleVoice(voice: Voice): Boolean {
+        val name = voice.name.lowercase()
+        val maleTokens = listOf(
+            "male", "man", "rud", "ruf", "rur", "rus", "rxc", "rxd", "rxe",
+            "pavel", "dmitry", "dmitri", "dmytro", "yuri", "yury", "sergey", "sergei",
+            "maxim", "maksym", "alexander", "aleksandr", "ivan", "nikolai", "nicolai",
+            "oleg", "igor", "andrey", "andrii", "anton", "artem", "taras", "ostap",
+            "bogdan", "bohdan", "vasyl", "petro", "victor", "viktor", "vladimir", "volodymyr"
+        )
+        return maleTokens.any { token ->
+            if (token.length <= 3) name.contains("-$token-") || name.endsWith("-$token") || name.contains("_$token")
+            else name.contains(token)
+        } && !isLikelyFemaleVoice(voice)
+    }
+
+    private fun isLikelyFemaleVoice(voice: Voice): Boolean {
+        val name = voice.name.lowercase()
+        val femaleTokens = listOf(
+            "female", "woman", "rue", "ruc", "rug", "sfg",
+            "irina", "elena", "anna", "katya", "kate", "maria", "mila", "daria",
+            "oksana", "natasha", "olga", "victoria", "vika", "svetlana", "yulia",
+            "sofia", "kateryna", "olena", "nadiya", "lesya", "marina", "alyona"
+        )
+        return femaleTokens.any { token ->
+            if (token.length <= 3) name.contains("-$token-") || name.endsWith("-$token") || name.contains("_$token")
+            else name.contains(token)
         }
     }
 
@@ -108,7 +222,7 @@ class ScriptureTtsManager(private val context: Context) {
             _state.update { it.copy(errorMessage = "Озвучка (TTS) ещё запускается или не установлена") }
             return
         }
-        setLanguage(langCode)
+        applyLanguageAndVoice(langCode)
         verseQueue = verses
         val idx = verses.indexOfFirst { it.verse >= startFromVerse }
         queueIndex = if (idx >= 0) idx else 0
@@ -123,7 +237,7 @@ class ScriptureTtsManager(private val context: Context) {
             _state.update { it.copy(errorMessage = "Озвучка (TTS) недоступна на устройстве") }
             return
         }
-        setLanguage(langCode)
+        applyLanguageAndVoice(langCode)
         readingChapterMode = false
         verseQueue = emptyList()
         _state.update {
@@ -160,6 +274,13 @@ class ScriptureTtsManager(private val context: Context) {
         val clamped = rate.coerceIn(0.65f, 1.5f)
         _state.update { it.copy(speechRate = clamped) }
         tts?.setSpeechRate(clamped)
+    }
+
+    fun setPreferMaleVoice(preferMale: Boolean) {
+        _state.update { it.copy(preferMaleVoice = preferMale) }
+        if (_state.value.isReady) {
+            applyLanguageAndVoice(lastLangCode)
+        }
     }
 
     fun setAutoDuckWorship(enabled: Boolean) {

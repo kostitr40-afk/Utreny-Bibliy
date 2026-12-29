@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CheckCircle
@@ -74,6 +76,7 @@ fun SettingsScreen(
     onDeleteTranslation: (String) -> Unit,
     onImportBibleUri: (Uri) -> Unit,
     onUpdateMorningBlocks: (List<MorningBlockConfig>) -> Unit,
+    onRequestExit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalSacredNeon.current
@@ -133,6 +136,7 @@ fun SettingsScreen(
             SacredNeonCard {
                 Text(s.themeTitle, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
+                val sysDark = isSystemInDarkTheme()
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = preferences.themeMode == ThemeMode.SYSTEM,
@@ -149,6 +153,14 @@ fun SettingsScreen(
                         onClick = { onSetThemeMode(ThemeMode.LIGHT) },
                         shape = SegmentedButtonDefaults.itemShape(2, 3)
                     ) { Text(s.themeLight, maxLines = 1) }
+                }
+                if (preferences.themeMode == ThemeMode.SYSTEM) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (sysDark) s.themeAutoDark else s.themeAutoLight,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
                 Spacer(Modifier.height(14.dp))
@@ -351,7 +363,15 @@ fun SettingsScreen(
         }
 
         item {
-            Spacer(Modifier.height(4.dp))
+            OutlinedButton(
+                onClick = onRequestExit,
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_exit_app_button")
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(s.exitApp)
+            }
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = if (s.langCode == "uk") {
                     "Біблія вранці • версія ${com.example.BuildConfig.VERSION_NAME} (${com.example.BuildConfig.VERSION_CODE}) • безкоштовно і офлайн"

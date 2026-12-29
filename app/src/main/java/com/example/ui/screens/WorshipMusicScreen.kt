@@ -175,16 +175,7 @@ fun WorshipMusicScreen(
                         modifier = Modifier.size(176.dp)
                     )
                     IconButton(
-                        onClick = {
-                            when {
-                                playerState.isPlaying -> onTogglePlayPause()
-                                preferences.musicMode == WorshipMusicMode.SAVED_URL &&
-                                    !playerState.isLiveStream &&
-                                    preferences.savedStreamUrl.isNotBlank() -> onPlayConfigured()
-                                playerState.currentUri.isNotBlank() -> onTogglePlayPause()
-                                else -> onPlayConfigured()
-                            }
-                        },
+                        onClick = onTogglePlayPause,
                         modifier = Modifier
                             .size(72.dp)
                             .clip(CircleShape)
@@ -271,7 +262,10 @@ fun WorshipMusicScreen(
                     WorshipBigQuickButton(
                         icon = Icons.Default.AudioFile,
                         label = s.worshipPickFileShort,
-                        active = false,
+                        active = playerState.isPlaying &&
+                            preferences.musicMode == WorshipMusicMode.LOCAL_FILE &&
+                            preferences.localAudioUri.isNotBlank() &&
+                            playerState.currentUri == preferences.localAudioUri,
                         testTag = "quick_start_file_chip",
                         modifier = Modifier.weight(1f),
                         onClick = {
@@ -702,24 +696,26 @@ fun WorshipMusicScreen(
             }
         }
 
-        // === Offline Fallback Card (simple by default, custom file picker under Дополнительно) ===
+        // === Compact Offline Fallback Hint (no giant redundant bottom button) ===
         item {
-            SacredNeonCard(goldAccentBorder = true, ornateCorners = true) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Shield, contentDescription = null, tint = tokens.sacredGold, modifier = Modifier.size(20.dp))
+            SacredNeonCard(goldAccentBorder = false, cornerRadius = 16.dp, glowMultiplier = 0.55f) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Shield, contentDescription = null, tint = tokens.sacredGold, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(s.offlineFallbackTitle, style = MaterialTheme.typography.titleMedium, color = tokens.sacredGold)
+                    Text(
+                        text = if (s.langCode == "uk") {
+                            "Без інтернету автоматично вмикається тихий фон."
+                        } else {
+                            "Если пропадёт интернет, сам включится тихий фон."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    if (s.langCode == "uk") {
-                        "Якщо пропаде інтернет, додаток сам увімкне тихий вбудований фон для молитви."
-                    } else {
-                        "Если пропадёт интернет, приложение само включит тихий встроенный фон для молитвы."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 AnimatedVisibility(visible = showAdvanced) {
                     Column {
                         Spacer(Modifier.height(8.dp))
@@ -730,7 +726,7 @@ fun WorshipMusicScreen(
                         ) {
                             Text(
                                 text = preferences.fallbackLocalName.ifBlank { s.defaultOfflinePadHint },
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -744,27 +740,6 @@ fun WorshipMusicScreen(
                             }
                         }
                     }
-                }
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        onPlayTrackItem(
-                            WorshipTrackItem(
-                                id = "builtin_dawn_pad",
-                                title = if (s.langCode == "uk") "Світанковий акорд (офлайн)" else "Рассветный аккорд (офлайн)",
-                                subtitle = if (s.langCode == "uk") "Тихий фон для молитви • без інтернету" else "Тихий фон для молитвы • без интернета",
-                                url = "",
-                                sourceType = s.badgeOffline
-                            ),
-                            emptyList(),
-                            0
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth().testTag("play_builtin_offline_pad_button")
-                ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(s.playBuiltinPad)
                 }
             }
         }
@@ -780,6 +755,7 @@ private fun WorshipBigQuickButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val tokens = LocalSacredNeon.current
     Surface(
         modifier = modifier
             .height(58.dp)
@@ -788,10 +764,19 @@ private fun WorshipBigQuickButton(
             .testTag(testTag),
         shape = RoundedCornerShape(14.dp),
         color = if (active) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+            MaterialTheme.colorScheme.primary.copy(alpha = if (tokens.isDark) 0.28f else 0.16f)
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
-        }
+        },
+        shadowElevation = if (tokens.isDark) 2.dp else 4.dp,
+        border = androidx.compose.foundation.BorderStroke(
+            width = if (active) 1.5.dp else 1.dp,
+            color = if (active) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = if (tokens.isDark) 0.45f else 0.55f)
+            }
+        )
     ) {
         Column(
             modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 6.dp),

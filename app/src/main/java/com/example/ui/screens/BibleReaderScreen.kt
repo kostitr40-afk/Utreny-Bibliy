@@ -130,6 +130,7 @@ fun BibleReaderScreen(
     onSkipTtsPrev: () -> Unit,
     onSkipTtsNext: () -> Unit,
     onSetTtsRate: (Float) -> Unit,
+    onSetTtsPreferMale: (Boolean) -> Unit,
     onSetTtsDucking: (Boolean) -> Unit,
     onSelectScripture: (bookNumber: Int, chapter: Int, verse: Int) -> Unit,
     onLiveScrollChanged: (firstVisibleIndex: Int, visibleVerse: Int) -> Unit,
@@ -726,7 +727,7 @@ fun BibleReaderScreen(
                     "NEW" -> books.filter { !it.isExtendedCanon && it.testament == "NEW" && (loadedBookChapters[it.bookNumber] ?: 0) > 0 }
                     "EXTRA" -> books.filter { it.isExtendedCanon }
                     else -> books
-                }
+                }.sortedBy { EthiopianCanonCatalog.canonicalOrderKey(it.bookNumber) }
                 val q = bookQuery.trim()
                 if (q.isBlank()) base else base.filter {
                     val localized = EthiopianCanonCatalog.displayName(it.bookNumber, activeLanguage, it.nameRu)
@@ -735,6 +736,12 @@ fun BibleReaderScreen(
                         it.nameEn.contains(q, ignoreCase = true) ||
                         it.bookNumber.toString() == q
                 }
+            }
+            val canonOldBooks = remember(filteredBooks) {
+                filteredBooks.filter { it.testament == "OLD" }
+            }
+            val canonNewBooks = remember(filteredBooks) {
+                filteredBooks.filter { it.testament == "NEW" }
             }
             val extraLoadedBooks = remember(filteredBooks, loadedBookChapters) {
                 filteredBooks.filter { (loadedBookChapters[it.bookNumber] ?: 0) > 0 }
@@ -938,9 +945,53 @@ fun BibleReaderScreen(
                                         )
                                     }
                                 }
+                            } else if (filter == "CANON") {
+                                if (canonOldBooks.isNotEmpty()) {
+                                    item(key = "canon_old_header") {
+                                        BookSectionHeader(
+                                            title = "${s.sectionOldTestament} (${canonOldBooks.size})",
+                                            accent = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    items(canonOldBooks.size, key = { "old_${canonOldBooks[it].bookNumber}" }) { idx ->
+                                        val book = canonOldBooks[idx]
+                                        BookPickerRowItem(
+                                            displayIndex = idx + 1,
+                                            book = book,
+                                            loadedMax = loadedBookChapters[book.bookNumber] ?: 0,
+                                            readCountRaw = readCountsByBook[book.bookNumber] ?: 0,
+                                            activeLanguage = activeLanguage,
+                                            isCurrent = book.bookNumber == readerTarget.bookNumber,
+                                            onClick = { bookPickerSelectedBook = book }
+                                        )
+                                    }
+                                }
+                                if (canonNewBooks.isNotEmpty()) {
+                                    item(key = "canon_new_header") {
+                                        BookSectionHeader(
+                                            title = "${s.sectionNewTestament} (${canonNewBooks.size})",
+                                            accent = tokens.sacredGold,
+                                            topPadding = 12.dp
+                                        )
+                                    }
+                                    items(canonNewBooks.size, key = { "new_${canonNewBooks[it].bookNumber}" }) { idx ->
+                                        val book = canonNewBooks[idx]
+                                        BookPickerRowItem(
+                                            displayIndex = idx + 1,
+                                            book = book,
+                                            loadedMax = loadedBookChapters[book.bookNumber] ?: 0,
+                                            readCountRaw = readCountsByBook[book.bookNumber] ?: 0,
+                                            activeLanguage = activeLanguage,
+                                            isCurrent = book.bookNumber == readerTarget.bookNumber,
+                                            onClick = { bookPickerSelectedBook = book }
+                                        )
+                                    }
+                                }
                             } else {
-                                items(filteredBooks, key = { it.bookNumber }) { book ->
+                                items(filteredBooks.size, key = { "f_${filteredBooks[it].bookNumber}" }) { idx ->
+                                    val book = filteredBooks[idx]
                                     BookPickerRowItem(
+                                        displayIndex = idx + 1,
                                         book = book,
                                         loadedMax = loadedBookChapters[book.bookNumber] ?: 0,
                                         readCountRaw = readCountsByBook[book.bookNumber] ?: 0,
@@ -1305,6 +1356,29 @@ fun BibleReaderScreen(
                     onValueChange = onSetReadingGlowDimmer,
                     modifier = Modifier.fillMaxWidth().testTag("reading_neon_dimmer_slider")
                 )
+                HorizontalDivider()
+                Text(s.ttsVoiceTitle, style = MaterialTheme.typography.titleSmall)
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = ttsState.preferMaleVoice,
+                        onClick = { onSetTtsPreferMale(true) },
+                        shape = SegmentedButtonDefaults.itemShape(0, 2),
+                        modifier = Modifier.testTag("tts_voice_male_button")
+                    ) { Text(s.ttsVoiceMale, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    SegmentedButton(
+                        selected = !ttsState.preferMaleVoice,
+                        onClick = { onSetTtsPreferMale(false) },
+                        shape = SegmentedButtonDefaults.itemShape(1, 2),
+                        modifier = Modifier.testTag("tts_voice_standard_button")
+                    ) { Text(s.ttsVoiceStandard, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+                if (ttsState.activeVoiceLabel.isNotBlank()) {
+                    Text(
+                        text = ttsState.activeVoiceLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Spacer(Modifier.height(16.dp))
             }
         }
@@ -1315,12 +1389,14 @@ fun BibleReaderScreen(
             onDismissRequest = { noteDialogVerse = null },
             title = { Text("${s.verseNoteTitle} $bookTitle ${v.chapter}:${v.verse}") },
             text = {
-                OutlinedTextField(
-                    value = noteDraft,
-                    onValueChange = { noteDraft = it },
-                    modifier = Modifier.fillMaxWidth().height(130.dp),
-                    placeholder = { Text(s.notePlaceholder) }
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it },
+                        modifier = Modifier.fillMaxWidth().height(130.dp),
+                        placeholder = { Text(s.notePlaceholder) }
+                    )
+                }
             },
             confirmButton = {
                 Button(onClick = {
@@ -1345,6 +1421,7 @@ private fun ReaderTopActionButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val tokens = LocalSacredNeon.current
     Surface(
         modifier = modifier
             .height(54.dp)
@@ -1352,7 +1429,12 @@ private fun ReaderTopActionButton(
             .clickable(onClick = onClick)
             .testTag(testTag),
         shape = RoundedCornerShape(12.dp),
-        color = if (active) activeColor.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh
+        color = if (active) activeColor.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = if (tokens.isDark) 2.dp else 3.dp,
+        border = androidx.compose.foundation.BorderStroke(
+            width = if (active) 1.5.dp else 1.dp,
+            color = if (active) activeColor else MaterialTheme.colorScheme.outline.copy(alpha = if (tokens.isDark) 0.4f else 0.5f)
+        )
     ) {
         Column(
             modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 4.dp),
@@ -1398,12 +1480,41 @@ private fun SliderSettingRow(
 }
 
 @Composable
+private fun BookSectionHeader(
+    title: String,
+    accent: androidx.compose.ui.graphics.Color,
+    topPadding: androidx.compose.ui.unit.Dp = 4.dp
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = topPadding, bottom = 4.dp, start = 4.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .height(16.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(accent)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = accent
+        )
+    }
+}
+
+@Composable
 private fun BookPickerRowItem(
     book: BibleBookEntity,
     loadedMax: Int,
     readCountRaw: Int,
     activeLanguage: String,
     isCurrent: Boolean,
+    displayIndex: Int? = null,
     onClick: () -> Unit
 ) {
     val tokens = LocalSacredNeon.current
@@ -1414,6 +1525,17 @@ private fun BookPickerRowItem(
     val bookProgress = if (displayChapterCount > 0) {
         (readCount.toFloat() / displayChapterCount.toFloat()).coerceIn(0f, 1f)
     } else 0f
+
+    val badgeLabel = when {
+        book.isExtendedCanon -> s.badgeExtra
+        book.testament == "NEW" -> s.badgeNT
+        else -> s.badgeOT
+    }
+    val badgeColor = when {
+        book.isExtendedCanon -> MaterialTheme.colorScheme.secondary
+        book.testament == "NEW" -> tokens.sacredGold
+        else -> MaterialTheme.colorScheme.primary
+    }
 
     Row(
         modifier = Modifier
@@ -1427,21 +1549,28 @@ private fun BookPickerRowItem(
                 }
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "%02d".format(book.bookNumber),
+            text = "%02d".format(displayIndex ?: book.bookNumber),
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
             color = if (loadedMax > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(30.dp)
+            modifier = Modifier.width(28.dp)
         )
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                localizedName,
-                style = MaterialTheme.typography.titleMedium,
-                color = if (loadedMax > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    localizedName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (loadedMax > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(Modifier.width(6.dp))
+                SacredPillBadge(text = badgeLabel, accentColor = badgeColor)
+            }
             Text(
                 if (loadedMax > 0) {
                     if (readCount > 0) "$readCount / $displayChapterCount ${s.chaptersUnit} • ${book.category}"

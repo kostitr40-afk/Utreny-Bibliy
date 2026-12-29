@@ -182,6 +182,15 @@ object EthiopianCanonCatalog {
     fun bookByNumber(number: Int): CanonBookSpec =
         allBooks.firstOrNull { it.number == number } ?: allBooks.first { it.number == 23 }
 
+    /**
+     * Canonical reading order key that keeps the 6 minor prophets (82..87: Nahum..Malachi)
+     * in their rightful Old Testament place right after Jonah (43), before Matthew (47).
+     */
+    fun canonicalOrderKey(bookNumber: Int): Int = when (bookNumber) {
+        in 82..87 -> 431 + (bookNumber - 82)
+        else -> bookNumber * 10
+    }
+
     fun displayName(bookNumber: Int, language: String, fallback: String? = null): String {
         val spec = bookByNumber(bookNumber)
         return when {

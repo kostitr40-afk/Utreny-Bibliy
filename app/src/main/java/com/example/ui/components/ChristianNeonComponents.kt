@@ -75,6 +75,44 @@ fun SacredNeonCard(
     }
 
     val shape = RoundedCornerShape(cornerRadius)
+    val bevelBrush = if (tokens.isDark) {
+        Brush.verticalGradient(
+            listOf(
+                accent.copy(alpha = (0.34f + 0.36f * effectiveAlpha).coerceIn(0.20f, 0.72f)),
+                borderColor.copy(alpha = 0.28f),
+                Color.Black.copy(alpha = 0.55f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color.White,
+                accent.copy(alpha = 0.22f + 0.20f * effectiveAlpha),
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
+            )
+        )
+    }
+    val cardGradient = if (tokens.isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF1D1336),
+                MaterialTheme.colorScheme.surfaceContainer,
+                Color(0xFF0E091B)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFFFFFFFF),
+                Color(0xFFFBF8FF),
+                Color(0xFFF1E7FF)
+            )
+        )
+    }
+
+    val outlineColor = MaterialTheme.colorScheme.outline
+    val bottomRimColor = if (tokens.isDark) Color.Black.copy(alpha = 0.35f) else outlineColor.copy(alpha = 0.32f)
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -82,7 +120,7 @@ fun SacredNeonCard(
                 if (effectiveAlpha > 0.08f && tokens.isDark) {
                     val haloColor = if (goldAccentBorder) tokens.sacredGold else tokens.glowPrimary
                     drawRoundRect(
-                        color = haloColor.copy(alpha = 0.09f * effectiveAlpha),
+                        color = haloColor.copy(alpha = 0.11f * effectiveAlpha),
                         topLeft = Offset(-3.dp.toPx(), -2.dp.toPx()),
                         size = Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()),
                         cornerRadius = CornerRadius(cornerRadius.toPx() + 4.dp.toPx())
@@ -90,15 +128,33 @@ fun SacredNeonCard(
                 }
             },
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = if (tokens.isDark) 2.dp else 1.dp,
-        shadowElevation = if (tokens.isDark) 0.dp else 3.dp,
-        border = BorderStroke(1.dp, borderColor)
+        color = Color.Transparent,
+        tonalElevation = if (tokens.isDark) 3.dp else 2.dp,
+        shadowElevation = if (tokens.isDark) 4.dp else 6.dp,
+        border = BorderStroke(if (tokens.isDark) 1.dp else 1.25.dp, bevelBrush)
     ) {
         Column(
             modifier = Modifier
+                .background(cardGradient)
                 .drawWithContent {
                     drawContent()
+                    // Subtle volumetric top highlight & bottom bevel rim
+                    val insetX = (cornerRadius.toPx() * 0.65f).coerceAtMost(size.width / 3f)
+                    drawLine(
+                        color = if (tokens.isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.85f),
+                        start = Offset(insetX, 1.dp.toPx()),
+                        end = Offset(size.width - insetX, 1.dp.toPx()),
+                        strokeWidth = 1.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = bottomRimColor,
+                        start = Offset(insetX, size.height - 1.dp.toPx()),
+                        end = Offset(size.width - insetX, size.height - 1.dp.toPx()),
+                        strokeWidth = 1.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+
                     if (ornateCorners && effectiveAlpha > 0.05f) {
                         val inset = 9.dp.toPx()
                         val arm = 12.dp.toPx()

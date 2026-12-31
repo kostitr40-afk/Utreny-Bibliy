@@ -94,6 +94,7 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
     val tab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val translations by viewModel.translations.collectAsStateWithLifecycle()
+    val dayOfYear by viewModel.dayOfYear.collectAsStateWithLifecycle()
     val promise by viewModel.dailyPromise.collectAsStateWithLifecycle()
     val golden by viewModel.goldenVerse.collectAsStateWithLifecycle()
     val promiseNote by viewModel.promiseNote.collectAsStateWithLifecycle()
@@ -226,7 +227,7 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                         val contentModifier = Modifier.fillMaxSize().widthIn(max = 680.dp)
                         when (tab) {
                             AppTab.MORNING -> MorningHomeScreen(
-                                dayOfYear = viewModel.dayOfYear,
+                                dayOfYear = dayOfYear,
                                 preferences = prefs,
                                 playerState = playerState,
                                 ttsState = ttsState,
@@ -254,6 +255,10 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                                 onSavePromiseNote = viewModel::savePromiseNote,
                                 onSaveGoldenNote = viewModel::saveGoldenNote,
                                 onSavePrayerText = viewModel::setMorningPrayerText,
+                                onNextPromise = viewModel::nextPromise,
+                                onTodayPromise = viewModel::todayPromise,
+                                onNextGolden = viewModel::nextGolden,
+                                onTodayGolden = viewModel::todayGolden,
                                 onShare = viewModel::shareText,
                                 onPlayPauseWorship = viewModel::togglePlayPause,
                                 onStartWorship = { viewModel.playCurrentConfiguredWorship(useAlarmFade = false) },
@@ -364,6 +369,7 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                                 onDeleteTranslation = viewModel::deleteTranslation,
                                 onImportBibleUri = viewModel::importBibleFile,
                                 onUpdateMorningBlocks = viewModel::setMorningBlocks,
+                                onResetSettings = viewModel::resetSettings,
                                 onRequestExit = { showExitDialog = true },
                                 modifier = contentModifier
                             )
@@ -430,7 +436,7 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
-                        ChristianDawnCrossArt(size = 132.dp, animate = true)
+                        ChristianDawnCrossArt(size = 148.dp, animate = true)
                         Text(
                             text = timeText,
                             style = MaterialTheme.typography.displayLarge.copy(
@@ -504,7 +510,7 @@ fun MorningBibleRoot(viewModel: MorningBibleViewModel) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        ChristianDawnCrossArt(size = 108.dp, animate = true)
+                        ChristianDawnCrossArt(size = 124.dp, animate = true)
                         Text(
                             text = "Библия утром",
                             style = MaterialTheme.typography.displaySmall.copy(fontFamily = LoraFontFamily),

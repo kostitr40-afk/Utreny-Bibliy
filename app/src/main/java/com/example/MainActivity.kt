@@ -34,6 +34,11 @@ class MainActivity : ComponentActivity() {
         handleMorningIntent(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshToday()
+    }
+
     override fun onPause() {
         super.onPause()
         // Persist reading position whenever app is minimized or closed
@@ -62,6 +67,8 @@ class MainActivity : ComponentActivity() {
                 ?: getString(R.string.alarm_notification_title)
             val autoBible = intent.getBooleanExtra(AlarmScheduler.EXTRA_AUTO_OPEN_BIBLE, true)
             viewModel.triggerMorningWakeupOverlay(label, autoBible)
+            getSystemService(android.app.NotificationManager::class.java)
+                .cancel(com.example.alarm.MorningAlarmReceiver.ALARM_NOTIFICATION_ID)
         }
     }
 }

@@ -130,7 +130,7 @@ data class AlarmScheduleEntity(
     val minute: Int,
     val daysMask: Int, // bit 0 = Mon .. bit 6 = Sun (127 = every day)
     val enabled: Boolean = true,
-    val fadeInSeconds: Int = 45,
+    val fadeInSeconds: Int = 5,
     val autoOpenBible: Boolean = true,
     val autoStartMusic: Boolean = true
 )

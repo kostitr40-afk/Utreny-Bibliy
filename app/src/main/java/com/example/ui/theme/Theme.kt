@@ -26,7 +26,14 @@ data class SacredNeonTokens(
     val glowSecondary: Color,
     val sacredGold: Color,
     val cardBorder: Color,
-    val statusReady: Color
+    val statusReady: Color,
+    val cardGradTop: Color = Color(0xFF34235E),
+    val cardGradMid: Color = Color(0xFF231744),
+    val cardGradBot: Color = Color(0xFF160E2E),
+    val cardBevelBottom: Color = Color(0xFF0C0618),
+    val heroGradStart: Color = Color(0xFF311B5C),
+    val heroGradMid: Color = Color(0xFF1D1138),
+    val heroGradEnd: Color = Color(0xFF351366)
 )
 
 val LocalSacredNeon = staticCompositionLocalOf {
@@ -126,6 +133,90 @@ private val MorningFlatLightColorScheme = lightColorScheme(
     onError = Color.White
 )
 
+private val MorningDawnGoldColorScheme = darkColorScheme(
+    primary = DawnPrimary,
+    onPrimary = Color(0xFF1F1606),
+    primaryContainer = DawnContainer,
+    onPrimaryContainer = DawnTextPrimary,
+    secondary = DawnSecondary,
+    onSecondary = Color(0xFF221A0B),
+    secondaryContainer = DawnCardElevated,
+    onSecondaryContainer = DawnTextPrimary,
+    tertiary = DawnGold,
+    onTertiary = Color(0xFF261C08),
+    background = DawnBackground,
+    onBackground = DawnTextPrimary,
+    surface = DawnSurface,
+    onSurface = DawnTextPrimary,
+    surfaceVariant = DawnCard,
+    onSurfaceVariant = DawnTextSecondary,
+    surfaceContainerLowest = DawnBackground,
+    surfaceContainerLow = DawnSurface,
+    surfaceContainer = DawnCard,
+    surfaceContainerHigh = DawnCardElevated,
+    surfaceContainerHighest = Color(0xFF3E342B),
+    outline = DawnOutline,
+    outlineVariant = Color(0xFF382F26),
+    error = StatusErrorRose,
+    onError = Color.White
+)
+
+private val MorningSapphireColorScheme = darkColorScheme(
+    primary = SapphirePrimary,
+    onPrimary = Color(0xFF07162A),
+    primaryContainer = SapphireContainer,
+    onPrimaryContainer = SapphireTextPrimary,
+    secondary = SapphireSecondary,
+    onSecondary = Color(0xFF081A31),
+    secondaryContainer = SapphireCardElevated,
+    onSecondaryContainer = SapphireTextPrimary,
+    tertiary = SapphireGold,
+    onTertiary = Color(0xFF251A04),
+    background = SapphireBackground,
+    onBackground = SapphireTextPrimary,
+    surface = SapphireSurface,
+    onSurface = SapphireTextPrimary,
+    surfaceVariant = SapphireCard,
+    onSurfaceVariant = SapphireTextSecondary,
+    surfaceContainerLowest = SapphireBackground,
+    surfaceContainerLow = SapphireSurface,
+    surfaceContainer = SapphireCard,
+    surfaceContainerHigh = SapphireCardElevated,
+    surfaceContainerHighest = Color(0xFF294168),
+    outline = SapphireOutline,
+    outlineVariant = Color(0xFF203452),
+    error = StatusErrorRose,
+    onError = Color.White
+)
+
+private val MorningOliveColorScheme = darkColorScheme(
+    primary = OlivePrimary,
+    onPrimary = Color(0xFF0D1B10),
+    primaryContainer = OliveContainer,
+    onPrimaryContainer = OliveTextPrimary,
+    secondary = OliveSecondary,
+    onSecondary = Color(0xFF132014),
+    secondaryContainer = OliveCardElevated,
+    onSecondaryContainer = OliveTextPrimary,
+    tertiary = OliveGold,
+    onTertiary = Color(0xFF231A07),
+    background = OliveBackground,
+    onBackground = OliveTextPrimary,
+    surface = OliveSurface,
+    onSurface = OliveTextPrimary,
+    surfaceVariant = OliveCard,
+    onSurfaceVariant = OliveTextSecondary,
+    surfaceContainerLowest = OliveBackground,
+    surfaceContainerLow = OliveSurface,
+    surfaceContainer = OliveCard,
+    surfaceContainerHigh = OliveCardElevated,
+    surfaceContainerHighest = Color(0xFF34473A),
+    outline = OliveOutline,
+    outlineVariant = Color(0xFF253529),
+    error = StatusErrorRose,
+    onError = Color.White
+)
+
 private val MorningShapes = Shapes(
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(16.dp),
@@ -139,33 +230,109 @@ fun MorningBibleTheme(
     neonIntensity: Float = 0.78f,
     content: @Composable () -> Unit
 ) {
-    // SYSTEM is intentionally a calm flat light theme, distinct from 3D LIGHT and 3D DARK
-    val isDark = themeMode == ThemeMode.DARK
+    val isDark = themeMode != ThemeMode.LIGHT && themeMode != ThemeMode.SYSTEM
     val isFlat = themeMode == ThemeMode.SYSTEM
 
     val colorScheme = when (themeMode) {
         ThemeMode.SYSTEM -> MorningFlatLightColorScheme
         ThemeMode.DARK -> MorningDarkColorScheme
         ThemeMode.LIGHT -> MorningLightColorScheme
+        ThemeMode.DAWN_GOLD -> MorningDawnGoldColorScheme
+        ThemeMode.HEAVENLY_SAPPHIRE -> MorningSapphireColorScheme
+        ThemeMode.OLIVE_GROVE -> MorningOliveColorScheme
     }
     val clampedNeon = if (isFlat) (neonIntensity * 0.35f).coerceIn(0f, 1f) else neonIntensity.coerceIn(0f, 1f)
 
-    val sacredTokens = SacredNeonTokens(
-        isDark = isDark,
-        isFlat = isFlat,
-        neonIntensity = clampedNeon,
-        glowPrimary = (if (isDark) NeonPurplePrimary else if (isFlat) Color(0xFF6B3FA0) else LightNeonPrimary)
-            .copy(alpha = if (isFlat) 0.14f else 0.18f + 0.65f * clampedNeon),
-        glowSecondary = (if (isDark) NeonOrchidSecondary else if (isFlat) Color(0xFF8B5CC2) else LightNeonSecondary)
-            .copy(alpha = if (isFlat) 0.12f else 0.12f + 0.5f * clampedNeon),
-        sacredGold = if (isDark) SacredGoldAccentDark else SacredGoldAccentLight,
-        cardBorder = when {
-            isFlat -> FlatPaperOutline
-            isDark -> NeonPurplePrimary.copy(alpha = 0.18f + 0.38f * clampedNeon)
-            else -> LightNeonPrimary.copy(alpha = 0.12f + 0.24f * clampedNeon)
-        },
-        statusReady = if (isDark) StatusReadyGreenDark else StatusReadyGreenLight
-    )
+    val sacredTokens = when (themeMode) {
+        ThemeMode.DAWN_GOLD -> SacredNeonTokens(
+            isDark = true,
+            isFlat = false,
+            neonIntensity = (clampedNeon * 0.65f).coerceIn(0f, 1f),
+            glowPrimary = DawnPrimary.copy(alpha = 0.16f + 0.44f * clampedNeon),
+            glowSecondary = DawnSecondary.copy(alpha = 0.12f + 0.36f * clampedNeon),
+            sacredGold = DawnGold,
+            cardBorder = DawnPrimary.copy(alpha = 0.18f + 0.28f * clampedNeon),
+            statusReady = StatusReadyGreenDark,
+            cardGradTop = Color(0xFF332B23),
+            cardGradMid = Color(0xFF26201B),
+            cardGradBot = Color(0xFF1A1511),
+            cardBevelBottom = Color(0xFF0E0B08),
+            heroGradStart = Color(0xFF3B2E1E),
+            heroGradMid = Color(0xFF241D17),
+            heroGradEnd = Color(0xFF35281B)
+        )
+        ThemeMode.HEAVENLY_SAPPHIRE -> SacredNeonTokens(
+            isDark = true,
+            isFlat = false,
+            neonIntensity = (clampedNeon * 0.72f).coerceIn(0f, 1f),
+            glowPrimary = SapphirePrimary.copy(alpha = 0.16f + 0.48f * clampedNeon),
+            glowSecondary = SapphireSecondary.copy(alpha = 0.12f + 0.38f * clampedNeon),
+            sacredGold = SapphireGold,
+            cardBorder = SapphirePrimary.copy(alpha = 0.18f + 0.30f * clampedNeon),
+            statusReady = StatusReadyGreenDark,
+            cardGradTop = Color(0xFF203658),
+            cardGradMid = Color(0xFF162640),
+            cardGradBot = Color(0xFF0E192B),
+            cardBevelBottom = Color(0xFF060D17),
+            heroGradStart = Color(0xFF1D3B66),
+            heroGradMid = Color(0xFF11213A),
+            heroGradEnd = Color(0xFF1C3559)
+        )
+        ThemeMode.OLIVE_GROVE -> SacredNeonTokens(
+            isDark = true,
+            isFlat = false,
+            neonIntensity = (clampedNeon * 0.62f).coerceIn(0f, 1f),
+            glowPrimary = OlivePrimary.copy(alpha = 0.16f + 0.42f * clampedNeon),
+            glowSecondary = OliveSecondary.copy(alpha = 0.12f + 0.34f * clampedNeon),
+            sacredGold = OliveGold,
+            cardBorder = OlivePrimary.copy(alpha = 0.18f + 0.28f * clampedNeon),
+            statusReady = StatusReadyGreenDark,
+            cardGradTop = Color(0xFF2A3A2F),
+            cardGradMid = Color(0xFF1F2B23),
+            cardGradBot = Color(0xFF141D17),
+            cardBevelBottom = Color(0xFF090E0A),
+            heroGradStart = Color(0xFF2A4030),
+            heroGradMid = Color(0xFF18241C),
+            heroGradEnd = Color(0xFF25392B)
+        )
+        ThemeMode.LIGHT -> SacredNeonTokens(
+            isDark = false,
+            isFlat = false,
+            neonIntensity = clampedNeon,
+            glowPrimary = LightNeonPrimary.copy(alpha = 0.18f + 0.65f * clampedNeon),
+            glowSecondary = LightNeonSecondary.copy(alpha = 0.12f + 0.5f * clampedNeon),
+            sacredGold = SacredGoldAccentLight,
+            cardBorder = LightNeonPrimary.copy(alpha = 0.12f + 0.24f * clampedNeon),
+            statusReady = StatusReadyGreenLight,
+            cardGradTop = Color(0xFFFFFFFF),
+            cardGradMid = Color(0xFFFAF6FF),
+            cardGradBot = Color(0xFFE9DCFB),
+            cardBevelBottom = Color(0xFF9C7BCC),
+            heroGradStart = Color(0xFFF3EAFF),
+            heroGradMid = Color(0xFFFFFFFF),
+            heroGradEnd = Color(0xFFE7D3FF)
+        )
+        ThemeMode.SYSTEM -> SacredNeonTokens(
+            isDark = false,
+            isFlat = true,
+            neonIntensity = clampedNeon,
+            glowPrimary = Color(0xFF6B3FA0).copy(alpha = 0.14f),
+            glowSecondary = Color(0xFF8B5CC2).copy(alpha = 0.12f),
+            sacredGold = SacredGoldAccentLight,
+            cardBorder = FlatPaperOutline,
+            statusReady = StatusReadyGreenLight
+        )
+        ThemeMode.DARK -> SacredNeonTokens(
+            isDark = true,
+            isFlat = false,
+            neonIntensity = clampedNeon,
+            glowPrimary = NeonPurplePrimary.copy(alpha = 0.18f + 0.65f * clampedNeon),
+            glowSecondary = NeonOrchidSecondary.copy(alpha = 0.12f + 0.5f * clampedNeon),
+            sacredGold = SacredGoldAccentDark,
+            cardBorder = NeonPurplePrimary.copy(alpha = 0.18f + 0.38f * clampedNeon),
+            statusReady = StatusReadyGreenDark
+        )
+    }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -190,3 +357,4 @@ fun MorningBibleTheme(
         )
     }
 }
+

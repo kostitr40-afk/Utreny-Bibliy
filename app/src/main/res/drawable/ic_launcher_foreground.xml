@@ -4,6 +4,11 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="53"
+        android:scaleX="1.14"
+        android:scaleY="1.14">
     <!-- Radiant morning rays above the open book -->
     <path
         android:fillColor="#99DF5BFF"
@@ -39,4 +44,5 @@
     <path
         android:fillColor="#B026FF"
         android:pathData="M25.5,61l3.5,-1v15.5c7.8,-2.5 16.8,-1.8 25,2.8c8.2,-4.6 17.2,-5.3 25,-2.8v-15.5l3.5,1v17.8c-8.5,-2.6 -18.8,-1.8 -28.5,3.7c-9.7,-5.5 -20,-6.3 -28.5,-3.7z" />
+    </group>
 </vector>

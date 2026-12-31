@@ -221,6 +221,7 @@ class WorshipPlaybackService : MediaSessionService() {
                 fallbackName = intent.getStringExtra(EXTRA_FALLBACK_NAME).orEmpty()
                 usedFallbackForCurrent = false
                 usedBuiltinPad = false
+                isDucked = WorshipAudioController.state.value.isDucked
                 currentTitle = title
 
                 val fgType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -303,8 +304,10 @@ class WorshipPlaybackService : MediaSessionService() {
                 if (p.isPlaying) {
                     p.pause()
                 } else if (p.mediaItemCount > 0) {
-                    if (p.playbackState == Player.STATE_IDLE) {
-                        p.prepare()
+                    when (p.playbackState) {
+                        Player.STATE_IDLE -> p.prepare()
+                        Player.STATE_ENDED -> p.seekToDefaultPosition()
+                        else -> Unit
                     }
                     p.play()
                 }
@@ -352,7 +355,8 @@ class WorshipPlaybackService : MediaSessionService() {
                         fadeInActive = false,
                         sleepTimerRemainingSec = 0,
                         positionMs = 0L,
-                        durationMs = 0L
+                        durationMs = 0L,
+                        errorMessage = null
                     )
                 }
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -468,14 +472,15 @@ class WorshipPlaybackService : MediaSessionService() {
                 delay(1000L)
                 remaining--
                 WorshipAudioController.updateState { it.copy(sleepTimerRemainingSec = remaining) }
-                // Gentle 15-second fade-out before stopping
+                // Gentle 15-second fade-out before stopping (respecting TTS ducking)
                 if (remaining in 1..15) {
                     val ratio = remaining / 15f
-                    player?.volume = (targetVolume * ratio).coerceAtLeast(0f)
+                    val base = if (isDucked) targetVolume * 0.22f else targetVolume
+                    player?.volume = (base * ratio).coerceAtLeast(0f)
                 }
             }
             player?.pause()
-            player?.volume = targetVolume
+            player?.volume = if (isDucked) targetVolume * 0.22f else targetVolume
             WorshipAudioController.updateState { it.copy(isPlaying = false, sleepTimerRemainingSec = 0) }
         }
     }

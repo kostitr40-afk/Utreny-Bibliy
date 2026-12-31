@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,7 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
@@ -37,6 +43,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,10 +51,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import android.content.Intent
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.core.net.toUri
+import com.example.data.update.AppUpdateChecker
+import com.example.data.update.UpdateCheckResult
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
 import com.example.data.db.BibleTranslationEntity
 import com.example.data.prefs.AppPreferences
@@ -79,12 +96,15 @@ fun SettingsScreen(
     onDeleteTranslation: (String) -> Unit,
     onImportBibleUri: (Uri) -> Unit,
     onUpdateMorningBlocks: (List<MorningBlockConfig>) -> Unit,
+    onResetSettings: () -> Unit,
     onRequestExit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalSacredNeon.current
     val s = LocalAppStrings.current
     var showImportGuide by remember { mutableStateOf(false) }
+    var showResetDialog by remember { mutableStateOf(false) }
+    val resetLabel = if (s.langCode == "uk") "Скинути налаштування" else "Сбросить настройки"
 
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -140,6 +160,14 @@ fun SettingsScreen(
                 Text(s.themeTitle, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 val sysDark = isSystemInDarkTheme()
+                val classicModes = setOf(ThemeMode.SYSTEM, ThemeMode.DARK, ThemeMode.LIGHT)
+                var lastClassicThemeName by rememberSaveable { mutableStateOf(ThemeMode.DARK.name) }
+                if (preferences.themeMode in classicModes) {
+                    lastClassicThemeName = preferences.themeMode.name
+                }
+                val rollbackTarget = runCatching { ThemeMode.valueOf(lastClassicThemeName) }
+                    .getOrDefault(ThemeMode.DARK)
+
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = preferences.themeMode == ThemeMode.SYSTEM,
@@ -171,6 +199,21 @@ fun SettingsScreen(
                         } else {
                             "Объёмная тёмная 3D-тема: бархатные карточки, верхний блик и мягкое свечение."
                         }
+                        ThemeMode.DAWN_GOLD -> if (s.langCode == "uk") {
+                            "Нова тема «Тихий світанок»: теплий графіт і античне золото для спокійного ранку."
+                        } else {
+                            "Новая тема «Тихий рассвет»: тёплый графит и античное золото — мягко для утренних глаз."
+                        }
+                        ThemeMode.HEAVENLY_SAPPHIRE -> if (s.langCode == "uk") {
+                            "Нова тема «Небесний мир»: глибокий сапфір, м'яке небо та тепле золото хреста."
+                        } else {
+                            "Новая тема «Небесный мир»: глубокий сапфир, мягкий небесный свет и золото креста."
+                        }
+                        ThemeMode.OLIVE_GROVE -> if (s.langCode == "uk") {
+                            "Нова тема «Оливковий гай»: спокійний лісовий відтінок, шавлія та теплий пісок."
+                        } else {
+                            "Новая тема «Оливковая роща»: спокойный лесной оттенок, шалфей и тёплый песок."
+                        }
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (preferences.themeMode == ThemeMode.SYSTEM) {
@@ -179,6 +222,59 @@ fun SettingsScreen(
                         MaterialTheme.colorScheme.primary
                     }
                 )
+
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = if (s.langCode == "uk") {
+                        "Нові варіанти на пробу (з відкатом):"
+                    } else {
+                        "Новые варианты на пробу (с откатом):"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemePresetRow(
+                        title = if (s.langCode == "uk") "Тихий світанок" else "Тихий рассвет",
+                        subtitle = if (s.langCode == "uk") "Теплий графіт • золото • крем" else "Тёплый графит • золото • крем",
+                        swatches = listOf(Color(0xFF12100E), Color(0xFF26201B), Color(0xFFD9A94E), Color(0xFFF3D999)),
+                        selected = preferences.themeMode == ThemeMode.DAWN_GOLD,
+                        testTag = "theme_preset_dawn_gold",
+                        onClick = { onSetThemeMode(ThemeMode.DAWN_GOLD) }
+                    )
+                    ThemePresetRow(
+                        title = if (s.langCode == "uk") "Небесний мир" else "Небесный мир",
+                        subtitle = if (s.langCode == "uk") "Сапфір • небесний • золото" else "Сапфир • небесный • золото",
+                        swatches = listOf(Color(0xFF08101C), Color(0xFF162640), Color(0xFF5BA4F5), Color(0xFFF0C978)),
+                        selected = preferences.themeMode == ThemeMode.HEAVENLY_SAPPHIRE,
+                        testTag = "theme_preset_sapphire",
+                        onClick = { onSetThemeMode(ThemeMode.HEAVENLY_SAPPHIRE) }
+                    )
+                    ThemePresetRow(
+                        title = if (s.langCode == "uk") "Оливковий гай" else "Оливковая роща",
+                        subtitle = if (s.langCode == "uk") "Темна олива • шавлія • пісок" else "Тёмная олива • шалфей • песок",
+                        swatches = listOf(Color(0xFF0E1410), Color(0xFF1F2B23), Color(0xFF7FB086), Color(0xFFE5C687)),
+                        selected = preferences.themeMode == ThemeMode.OLIVE_GROVE,
+                        testTag = "theme_preset_olive",
+                        onClick = { onSetThemeMode(ThemeMode.OLIVE_GROVE) }
+                    )
+                }
+
+                if (preferences.themeMode !in classicModes) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { onSetThemeMode(rollbackTarget) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("theme_rollback_button")
+                    ) {
+                        Text(
+                            if (s.langCode == "uk") "Відкотити до початкової теми"
+                            else "Откатить к исходной теме"
+                        )
+                    }
+                }
 
                 Spacer(Modifier.height(14.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -389,12 +485,51 @@ fun SettingsScreen(
         item {
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 SacredCompactButton(
+                    text = resetLabel,
+                    style = CompactButtonStyle.OUTLINED,
+                    visualHeight = 35.dp,
+                    onClick = { showResetDialog = true },
+                    testTag = "settings_reset_button"
+                )
+            }
+        }
+
+        item {
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            var checkingUpdate by remember { mutableStateOf(false) }
+            var updateDialogResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
+
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                SacredCompactButton(
                     text = s.exitApp,
                     icon = Icons.AutoMirrored.Filled.ExitToApp,
                     style = CompactButtonStyle.OUTLINED,
                     visualHeight = 35.dp,
                     onClick = onRequestExit,
                     testTag = "settings_exit_app_button"
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                SacredCompactButton(
+                    text = if (checkingUpdate) {
+                        if (s.langCode == "uk") "Перевірка…" else "Проверка…"
+                    } else {
+                        if (s.langCode == "uk") "Перевірити оновлення" else "Проверить обновление"
+                    },
+                    style = CompactButtonStyle.OUTLINED,
+                    visualHeight = 34.dp,
+                    enabled = !checkingUpdate,
+                    onClick = {
+                        checkingUpdate = true
+                        scope.launch {
+                            val result = AppUpdateChecker.checkLatestRelease()
+                            checkingUpdate = false
+                            updateDialogResult = result
+                        }
+                    },
+                    testTag = "settings_check_update_button"
                 )
             }
             Spacer(Modifier.height(6.dp))
@@ -408,7 +543,108 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
             )
+
+            updateDialogResult?.let { result ->
+                AlertDialog(
+                    onDismissRequest = { updateDialogResult = null },
+                    title = {
+                        Text(
+                            when (result) {
+                                is UpdateCheckResult.UpdateAvailable ->
+                                    if (s.langCode == "uk") "Є нова версія ${result.versionName}" else "Есть новая версия ${result.versionName}"
+                                is UpdateCheckResult.UpToDate ->
+                                    if (s.langCode == "uk") "Оновлення не потрібне" else "Обновление не требуется"
+                                is UpdateCheckResult.Error ->
+                                    if (s.langCode == "uk") "Не вдалося перевірити" else "Не удалось проверить"
+                            }
+                        )
+                    },
+                    text = {
+                        Text(
+                            when (result) {
+                                is UpdateCheckResult.UpdateAvailable ->
+                                    if (s.langCode == "uk") {
+                                        "Можна оновити прямо поверх старої версії без видалення — усі закладки, нотатки, історія та будильники збережуться."
+                                    } else {
+                                        "Можно обновить прямо поверх старой версии без удаления — все закладки, заметки, история и будильники сохранятся."
+                                    }
+                                is UpdateCheckResult.UpToDate ->
+                                    if (s.langCode == "uk") {
+                                        "У вас встановлена найновіша версія (${result.currentVersion})."
+                                    } else {
+                                        "У вас установлена последняя версия (${result.currentVersion})."
+                                    }
+                                is UpdateCheckResult.Error ->
+                                    if (s.langCode == "uk") {
+                                        "Перевірте інтернет і спробуйте ще раз."
+                                    } else {
+                                        "Проверьте интернет и попробуйте ещё раз."
+                                    }
+                            }
+                        )
+                    },
+                    confirmButton = {
+                        when (result) {
+                            is UpdateCheckResult.UpdateAvailable -> Button(
+                                onClick = {
+                                    updateDialogResult = null
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, result.apkDownloadUrl.toUri()).apply {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.testTag("settings_download_update_button")
+                            ) {
+                                Text(if (s.langCode == "uk") "Завантажити" else "Скачать")
+                            }
+                            else -> Button(onClick = { updateDialogResult = null }) {
+                                Text(s.close)
+                            }
+                        }
+                    },
+                    dismissButton = if (result is UpdateCheckResult.UpdateAvailable) {
+                        {
+                            TextButton(onClick = { updateDialogResult = null }) {
+                                Text(if (s.langCode == "uk") "Пізніше" else "Позже")
+                            }
+                        }
+                    } else null
+                )
+            }
         }
+    }
+
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            title = { Text("$resetLabel?") },
+            text = {
+                Text(
+                    if (s.langCode == "uk") {
+                        "Мова, тема, шрифт, порядок блоків і вибір музики повернуться до початкових. Нотатки, закладки, історія, прогрес, молитва та будильники залишаться."
+                    } else {
+                        "Язык, тема, шрифт, порядок блоков и выбор музыки вернутся к начальным. Заметки, закладки, история, прогресс, молитва и будильники останутся."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetDialog = false
+                        onResetSettings()
+                    },
+                    modifier = Modifier.testTag("settings_reset_confirm_button")
+                ) { Text(if (s.langCode == "uk") "Скинути" else "Сбросить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) {
+                    Text(if (s.langCode == "uk") "Скасувати" else "Отмена")
+                }
+            }
+        )
     }
 
     if (showImportGuide) {
@@ -438,3 +674,70 @@ fun SettingsScreen(
         )
     }
 }
+
+@Composable
+private fun ThemePresetRow(
+    title: String,
+    subtitle: String,
+    swatches: List<Color>,
+    selected: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 52.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                swatches.forEach { swatch ->
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(swatch)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = title,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+

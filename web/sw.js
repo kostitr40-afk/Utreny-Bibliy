@@ -1,4 +1,4 @@
-const CACHE_NAME = 'morning-bible-web-v1.2';
+const CACHE_NAME = 'morning-bible-web-v1.3';
 const CORE_ASSETS = [
   './',
   './index.html',

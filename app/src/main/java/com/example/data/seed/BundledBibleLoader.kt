@@ -148,7 +148,20 @@ object BundledBibleLoader {
         assetName: String
     ): Int {
         val resolvedName = resolveAssetName(context, assetName) ?: return 0
-        val byBook = LinkedHashMap<Int, MutableList<BibleVerseEntity>>()
+        var upgradedBooks = 0
+        var currentBook = -1
+        val currentVerses = ArrayList<BibleVerseEntity>(256)
+
+        suspend fun flushCurrentBook() {
+            if (currentBook <= 0 || currentVerses.isEmpty()) return
+            val existingCount = dao.getVerseCountForBook(translationId, currentBook)
+            if (existingCount < currentVerses.size) {
+                dao.deleteVersesForBook(translationId, currentBook)
+                currentVerses.chunked(BATCH_SIZE).forEach { dao.insertVerses(it) }
+                upgradedBooks++
+            }
+            currentVerses.clear()
+        }
 
         context.assets.open(resolvedName).use { rawStream ->
             openPlainOrGzip(rawStream).use { dataStream ->
@@ -164,7 +177,11 @@ object BundledBibleLoader {
                             val verse = line.substring(secondTab + 1, thirdTab).toIntOrNull()
                             val text = line.substring(thirdTab + 1).trim()
                             if (bookNumber != null && chapter != null && verse != null && text.isNotEmpty()) {
-                                byBook.getOrPut(bookNumber) { ArrayList() }.add(
+                                if (currentBook != -1 && bookNumber != currentBook) {
+                                    flushCurrentBook()
+                                }
+                                currentBook = bookNumber
+                                currentVerses.add(
                                     BibleVerseEntity(
                                         translationId = translationId,
                                         bookNumber = bookNumber,
@@ -180,17 +197,7 @@ object BundledBibleLoader {
                 }
             }
         }
-
-        var upgradedBooks = 0
-        for ((bookNumber, verses) in byBook) {
-            val existingCount = dao.getVerseCountForBook(translationId, bookNumber)
-            // Upgrade starter excerpts or missing books cleanly
-            if (existingCount < verses.size) {
-                dao.deleteVersesForBook(translationId, bookNumber)
-                verses.chunked(BATCH_SIZE).forEach { dao.insertVerses(it) }
-                upgradedBooks++
-            }
-        }
+        flushCurrentBook()
         return upgradedBooks
     }
 }

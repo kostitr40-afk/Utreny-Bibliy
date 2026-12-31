@@ -51,10 +51,11 @@ class DailyVerseWidgetProvider : AppWidgetProvider() {
             val isUk = lang.equals("uk", ignoreCase = true)
 
             val dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR).coerceIn(1, 366)
-            val golden = runCatching {
-                DailyDevotionalSeed.buildAll366GoldenVerses()
-                    .firstOrNull { it.dayOfYear == dayOfYear }
-            }.getOrNull()
+            val shift = if (prefs.getString("devotion_date", "") ==
+                com.example.data.calendar.ChristianCalendarHelper.todayKey()
+            ) prefs.getInt("golden_offset", 0) else 0
+            val entry = DailyDevotionalSeed.shiftDay(dayOfYear, shift)
+            val golden = DailyDevotionalSeed.getGoldenVerseForDay(context, entry)
 
             val title = if (isUk) "Золотий вірш дня" else "Золотой стих дня"
             val hint = if (isUk) "Біблія вранці • безкоштовно і офлайн" else "Библия утром • бесплатно и офлайн"

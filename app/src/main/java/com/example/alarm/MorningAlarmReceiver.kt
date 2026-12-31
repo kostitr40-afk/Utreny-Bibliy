@@ -41,7 +41,7 @@ class MorningAlarmReceiver : BroadcastReceiver() {
                         val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
                         val label = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_LABEL)
                             ?: context.getString(R.string.alarm_notification_title)
-                        val fadeInSec = intent.getIntExtra(AlarmScheduler.EXTRA_FADE_IN_SECONDS, 45)
+                        val fadeInSec = intent.getIntExtra(AlarmScheduler.EXTRA_FADE_IN_SECONDS, 5)
                         val autoOpenBible = intent.getBooleanExtra(AlarmScheduler.EXTRA_AUTO_OPEN_BIBLE, true)
                         val autoStartMusic = intent.getBooleanExtra(AlarmScheduler.EXTRA_AUTO_START_MUSIC, true)
 
@@ -172,15 +172,6 @@ class MorningAlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val dismissPi = PendingIntent.getBroadcast(
-            context,
-            8103,
-            Intent(context, MorningAlarmReceiver::class.java).apply {
-                action = AlarmScheduler.ACTION_DISMISS_ALARM
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val notification = NotificationCompat.Builder(context, ALARM_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_cross)
             .setContentTitle(label)
@@ -191,7 +182,7 @@ class MorningAlarmReceiver : BroadcastReceiver() {
             .setFullScreenIntent(fullScreenPi, true)
             .setContentIntent(fullScreenPi)
             .addAction(0, "Ещё 5 мин", snoozePi)
-            .addAction(0, "Открыть", dismissPi)
+            .addAction(0, "Открыть", fullScreenPi)
             .build()
 
         runCatching {

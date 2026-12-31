@@ -230,6 +230,7 @@ fun BibleReaderScreen(
     var noteDialogVerse by remember { mutableStateOf<BibleVerseEntity?>(null) }
     var noteDraft by remember { mutableStateOf("") }
     var selectedVerseId by remember { mutableStateOf<Int?>(null) }
+    var commentaryVerse by remember { mutableStateOf<com.example.data.db.BibleVerseEntity?>(null) }
 
     val activeFontFamily = if (preferences.bibleFontStyle == BibleFontStyle.SERIF) {
         LoraFontFamily
@@ -510,6 +511,39 @@ fun BibleReaderScreen(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        val theses by androidx.compose.runtime.produceState(
+                            initialValue = "",
+                            readerTarget.bookNumber,
+                            readerTarget.chapter
+                        ) {
+                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                com.example.data.seed.ChapterTheses.forChapter(
+                                    context, readerTarget.bookNumber, readerTarget.chapter
+                                )
+                            }
+                        }
+                        if (theses.isNotEmpty()) {
+                            var expanded by remember(theses) { mutableStateOf(false) }
+                            val uk = s.langCode == "uk"
+                            TextButton(
+                                onClick = { expanded = !expanded },
+                                modifier = Modifier.testTag("chapter_theses_button")
+                            ) {
+                                Text(
+                                    if (expanded) { if (uk) "Сховати" else "Скрыть" }
+                                    else { if (uk) "Коротко про розділ (рос.)" else "Кратко о главе" }
+                                )
+                            }
+                            if (expanded) {
+                                Text(
+                                    text = theses + "\n\nКраткие тезисы по мотивам «Толковой Библии» Лопухина, это не её подлинный текст.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                                )
+                            }
+                        }
                         if (bookSpec.isExtendedCanon) {
                             val headerBadgeText = when {
                                 EthiopianCanonCatalog.isApocryphaExtra(bookSpec.number) ->
@@ -611,6 +645,19 @@ fun BibleReaderScreen(
                                     tint = tokens.sacredGold,
                                     modifier = Modifier.padding(start = 4.dp, top = 3.dp).size(14.dp)
                                 )
+                            }
+                        }
+                        // Synodal numbering: only for the built-in Russian and Ukrainian Bibles
+                        if (isExpanded && (
+                                verse.translationId == com.example.data.seed.SeedScriptureData.RU_TRANSLATION_ID ||
+                                    verse.translationId == com.example.data.seed.BundledBibleLoader.UK_TRANSLATION_ID
+                                )
+                        ) {
+                            TextButton(
+                                onClick = { commentaryVerse = verse },
+                                modifier = Modifier.testTag("verse_commentary_button")
+                            ) {
+                                Text(if (s.langCode == "uk") "Тлумачення (рос.)" else "Толкование")
                             }
                         }
                         AnimatedVisibility(visible = isExpanded) {
@@ -1297,6 +1344,37 @@ fun BibleReaderScreen(
     }
 
     // === Reading Typography, Mode & Translation Sheet ===
+    commentaryVerse?.let { verse ->
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val paragraphs by androidx.compose.runtime.produceState<List<String>?>(null, verse.id) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.example.data.seed.Lopukhin.forVerse(context, verse.bookNumber, verse.chapter, verse.verse)
+            }
+        }
+        ModalBottomSheet(onDismissRequest = { commentaryVerse = null }) {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    Text(
+                        text = "Толковая Библия Лопухина • ${verse.chapter}:${verse.verse}",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+                val loaded = paragraphs
+                if (loaded == null) {
+                    item { Text("Загрузка…") }
+                } else if (loaded.isEmpty()) {
+                    item { Text("Для этого стиха толкования в модуле нет.") }
+                } else {
+                    items(loaded) { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                }
+                item { Spacer(Modifier.height(24.dp)) }
+            }
+        }
+    }
+
     if (showReaderSettingsSheet) {
         ModalBottomSheet(onDismissRequest = { showReaderSettingsSheet = false }) {
             Column(

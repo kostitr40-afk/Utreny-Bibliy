@@ -43,6 +43,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -62,7 +65,7 @@ enum class AppTab(val label: String) {
 data class ReaderTarget(
     val translationId: String = "eth_ru_starter",
     val bookNumber: Int = 23,
-    val chapter: Int = 23,
+    val chapter: Int = 22,
     val targetVerse: Int = 1,
     val initialScrollIndex: Int = 0
 )
@@ -77,8 +80,24 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
 
     private val ttsManager = ScriptureTtsManager(app)
 
-    val dayOfYear: Int = Calendar.getInstance().get(Calendar.DAY_OF_YEAR).coerceIn(1, 366)
-    val todayFeast: ChristianFeastInfo = ChristianCalendarHelper.getTodayFeast()
+    private fun readToday(): Pair<String, Int> =
+        ChristianCalendarHelper.todayKey() to
+            Calendar.getInstance().get(Calendar.DAY_OF_YEAR).coerceIn(1, 366)
+
+    // (date key, day of year); refreshed on resume so the app rolls over after midnight
+    private val today = MutableStateFlow(readToday())
+    val dayOfYear: StateFlow<Int> = today
+        .map { it.second }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, today.value.second)
+    val todayFeast: ChristianFeastInfo get() = ChristianCalendarHelper.getTodayFeast()
+
+    fun refreshToday() {
+        val now = readToday()
+        if (now != today.value) {
+            today.value = now
+            com.example.widget.DailyVerseWidgetProvider.refreshAll(app)
+        }
+    }
 
     val preferences: StateFlow<AppPreferences> = prefsRepo.preferencesFlow.stateIn(
         viewModelScope,
@@ -101,19 +120,19 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     val isTodayCompleted: StateFlow<Boolean> = completedDateKeys
-        .map { ChristianCalendarHelper.todayKey() in it }
+        .combine(today) { keys, now -> now.first in keys }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val currentStreak: StateFlow<Int> = completedDateKeys
-        .map { ChristianCalendarHelper.calculateCurrentStreak(it) }
+        .combine(today) { keys, _ -> ChristianCalendarHelper.calculateCurrentStreak(keys) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val bestStreak: StateFlow<Int> = completedDateKeys
-        .map { ChristianCalendarHelper.calculateBestStreak(it) }
+        .combine(today) { keys, _ -> ChristianCalendarHelper.calculateBestStreak(keys) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val last7Days: StateFlow<List<DayStreakCell>> = completedDateKeys
-        .map { ChristianCalendarHelper.buildLast7Days(it) }
+        .combine(today) { keys, _ -> ChristianCalendarHelper.buildLast7Days(keys) }
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5000),
@@ -126,31 +145,56 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
         emptyList()
     )
 
-    val dailyPromise: StateFlow<DailyPromiseEntity?> = repo.observePromiseForDay(dayOfYear).stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5000),
-        null
-    )
+    // Which of the 366 entries is shown: the calendar day plus the user's manual shift
+    private fun devotionEntry(offset: (AppPreferences) -> Int) =
+        combine(today, prefsRepo.preferencesFlow) { now, p ->
+            val shift = if (p.devotionDate == now.first) offset(p) else 0
+            com.example.data.seed.DailyDevotionalSeed.shiftDay(now.second, shift)
+        }.distinctUntilChanged()
 
-    val goldenVerse: StateFlow<GoldenVerseEntity?> = repo.observeGoldenVerseForDay(dayOfYear).stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5000),
-        null
-    )
+    private val promiseEntry = devotionEntry { it.promiseOffset }
+    private val goldenEntry = devotionEntry { it.goldenOffset }
 
-    val promiseNote: StateFlow<PersonalNoteEntity?> =
-        repo.observeNote("PROMISE", "day_$dayOfYear").stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5000),
-            null
-        )
+    val dailyPromise: StateFlow<DailyPromiseEntity?> = promiseEntry
+        .flatMapLatest { repo.observePromiseForDay(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val goldenNote: StateFlow<PersonalNoteEntity?> =
-        repo.observeNote("GOLDEN", "day_$dayOfYear").stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5000),
-            null
-        )
+    val goldenVerse: StateFlow<GoldenVerseEntity?> = goldenEntry
+        .flatMapLatest { repo.observeGoldenVerseForDay(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val promiseNote: StateFlow<PersonalNoteEntity?> = promiseEntry
+        .flatMapLatest { repo.observeNote("PROMISE", "day_$it") }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val goldenNote: StateFlow<PersonalNoteEntity?> = goldenEntry
+        .flatMapLatest { repo.observeNote("GOLDEN", "day_$it") }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    fun nextPromise() = shiftDevotion(golden = false, reset = false)
+    fun todayPromise() = shiftDevotion(golden = false, reset = true)
+    fun nextGolden() = shiftDevotion(golden = true, reset = false)
+    fun todayGolden() = shiftDevotion(golden = true, reset = true)
+
+    private fun shiftDevotion(golden: Boolean, reset: Boolean) {
+        ttsManager.stop()
+        refreshToday()
+        viewModelScope.launch {
+            prefsRepo.shiftDevotion(today.value.first, golden, reset)
+            if (golden) com.example.widget.DailyVerseWidgetProvider.refreshAll(app)
+        }
+    }
+
+    fun resetSettings() {
+        ttsManager.stop()
+        viewModelScope.launch {
+            prefsRepo.resetSettings()
+            activateTranslation(com.example.data.seed.SeedScriptureData.RU_TRANSLATION_ID)
+            _localFolderTracks.value = emptyList()
+            com.example.widget.DailyVerseWidgetProvider.refreshAll(app)
+            _statusMessage.value = "Настройки сброшены"
+        }
+    }
 
     val allNotes: StateFlow<List<PersonalNoteEntity>> = repo.observeAllNotes().stateIn(
         viewModelScope,
@@ -270,19 +314,21 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
     init {
         viewModelScope.launch {
             prefsRepo.migrateReadingDefaultsV15()
+            val saved = prefsRepo.preferencesFlow.first()
+            if (!positionInitialized && saved.lastClosedPosition.bookNumber > 0) {
+                positionInitialized = true
+                val pos = saved.lastClosedPosition
+                _readerTarget.value = ReaderTarget(
+                    translationId = saved.activeTranslationId,
+                    bookNumber = pos.bookNumber,
+                    chapter = pos.chapter,
+                    targetVerse = pos.verse,
+                    initialScrollIndex = pos.scrollIndex
+                )
+                currentScrollIndex = pos.scrollIndex
+                currentVisibleVerse = pos.verse
+            }
             preferences.collect { prefs ->
-                if (!positionInitialized && prefs.lastClosedPosition.bookNumber > 0) {
-                    positionInitialized = true
-                    _readerTarget.value = ReaderTarget(
-                        translationId = prefs.activeTranslationId,
-                        bookNumber = prefs.lastClosedPosition.bookNumber,
-                        chapter = prefs.lastClosedPosition.chapter,
-                        targetVerse = prefs.lastClosedPosition.verse,
-                        initialScrollIndex = prefs.lastClosedPosition.scrollIndex
-                    )
-                    currentScrollIndex = prefs.lastClosedPosition.scrollIndex
-                    currentVisibleVerse = prefs.lastClosedPosition.verse
-                }
                 if (prefs.localFolderUri.isNotBlank() && _localFolderTracks.value.isEmpty()) {
                     _localFolderTracks.value = WorshipAudioController.scanLocalAudioFolder(app, prefs.localFolderUri)
                 }
@@ -419,6 +465,7 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
         translationId: String = preferences.value.activeTranslationId,
         savePrevious: Boolean = true
     ) {
+        positionInitialized = true
         val current = _readerTarget.value
         if (savePrevious && (current.bookNumber != bookNumber || current.chapter != chapter)) {
             val prevSpec = EthiopianCanonCatalog.bookByNumber(current.bookNumber)
@@ -500,6 +547,7 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun persistCurrentClosedPosition() {
+        if (!positionInitialized) return
         val target = _readerTarget.value
         val spec = EthiopianCanonCatalog.bookByNumber(target.bookNumber)
         viewModelScope.launch {
@@ -555,7 +603,7 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
     fun savePromiseNote(text: String) {
         val p = dailyPromise.value ?: return
         viewModelScope.launch {
-            repo.saveNote("PROMISE", "day_$dayOfYear", p.referenceRu, text)
+            repo.saveNote("PROMISE", "day_${p.dayOfYear}", p.referenceRu, text)
             _statusMessage.value = "Заметка к обетованию сохранена"
         }
     }
@@ -563,7 +611,7 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
     fun saveGoldenNote(text: String) {
         val g = goldenVerse.value ?: return
         viewModelScope.launch {
-            repo.saveNote("GOLDEN", "day_$dayOfYear", g.referenceRu, text)
+            repo.saveNote("GOLDEN", "day_${g.dayOfYear}", g.referenceRu, text)
             _statusMessage.value = "Заметка к золотому стиху сохранена"
         }
     }
@@ -599,9 +647,9 @@ class MorningBibleViewModel(application: Application) : AndroidViewModel(applica
                 nextBook = current.bookNumber
                 nextChapter = current.chapter.coerceIn(1, currentMax)
             } else {
-                // Fall back to Psalm 23 (or first available book) when switching off a deuterocanonical/Ethiopian book
+                // Fall back to Psalm 22 (or first available book) when switching off a deuterocanonical/Ethiopian book
                 nextBook = if ((maxByBook[23] ?: 0) >= 23) 23 else maxByBook.keys.minOrNull() ?: 23
-                nextChapter = if (nextBook == 23) 23 else 1
+                nextChapter = if (nextBook == 23) 22 else 1
             }
 
             _readerTarget.value = ReaderTarget(

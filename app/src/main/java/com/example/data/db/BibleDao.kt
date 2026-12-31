@@ -184,6 +184,15 @@ interface BibleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPromises(promises: List<DailyPromiseEntity>)
 
+    @Query("DELETE FROM daily_promises")
+    suspend fun deleteAllPromises()
+
+    @Transaction
+    suspend fun replaceAllPromises(promises: List<DailyPromiseEntity>) {
+        deleteAllPromises()
+        insertPromises(promises)
+    }
+
     // Golden Verses (366 entries)
     @Query("SELECT * FROM golden_verses WHERE dayOfYear = :dayOfYear LIMIT 1")
     fun observeGoldenVerseForDay(dayOfYear: Int): Flow<GoldenVerseEntity?>
@@ -193,6 +202,15 @@ interface BibleDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGoldenVerses(verses: List<GoldenVerseEntity>)
+
+    @Query("DELETE FROM golden_verses")
+    suspend fun deleteAllGoldenVerses()
+
+    @Transaction
+    suspend fun replaceAllGoldenVerses(verses: List<GoldenVerseEntity>) {
+        deleteAllGoldenVerses()
+        insertGoldenVerses(verses)
+    }
 
     // Personal Notes
     @Query("SELECT * FROM personal_notes WHERE targetType = :targetType AND targetKey = :targetKey LIMIT 1")

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -125,7 +126,7 @@ fun AlarmScheduleScreen(
                         minute = 30,
                         daysMask = 0b0111111,
                         enabled = true,
-                        fadeInSeconds = 45,
+                        fadeInSeconds = 5,
                         autoOpenBible = true,
                         autoStartMusic = true
                     )
@@ -429,10 +430,23 @@ private fun AlarmEditDialog(
                     Text("$fadeIn ${s.secondsUnit}", style = MaterialTheme.typography.labelMedium)
                 }
                 Slider(
-                    value = fadeIn.toFloat(),
+                    value = fadeIn.toFloat().coerceIn(0f, 180f),
                     onValueChange = { fadeIn = it.toInt() },
-                    valueRange = 5f..180f
+                    valueRange = 0f..180f
                 )
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(listOf(5, 15, 30, 60)) { sec ->
+                        FilterChip(
+                            selected = fadeIn == sec,
+                            onClick = { fadeIn = sec },
+                            label = { Text("$sec ${s.secondsUnit}") },
+                            modifier = Modifier.testTag("alarm_fade_preset_$sec")
+                        )
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = autoBible, onCheckedChange = { autoBible = it })
                     Text(

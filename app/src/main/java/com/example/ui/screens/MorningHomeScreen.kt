@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
@@ -75,6 +76,7 @@ import com.example.data.db.AlarmScheduleEntity
 import com.example.data.db.DailyPromiseEntity
 import com.example.data.db.GoldenVerseEntity
 import com.example.data.db.PersonalNoteEntity
+import com.example.data.seed.VerseCommentary
 import com.example.data.prefs.AppPreferences
 import com.example.data.prefs.MorningBlockType
 import com.example.data.db.ReadingPlanProgressEntity
@@ -126,6 +128,10 @@ fun MorningHomeScreen(
     onOpenPassage: (Int, Int, Int) -> Unit,
     onSavePromiseNote: (String) -> Unit,
     onSaveGoldenNote: (String) -> Unit,
+    onNextPromise: () -> Unit,
+    onTodayPromise: () -> Unit,
+    onNextGolden: () -> Unit,
+    onTodayGolden: () -> Unit,
     onSavePrayerText: (String) -> Unit,
     onShare: (String, String) -> Unit,
     onPlayPauseWorship: () -> Unit,
@@ -207,8 +213,8 @@ fun MorningHomeScreen(
                                         MaterialTheme.colorScheme.surface,
                                         MaterialTheme.colorScheme.surface
                                     )
-                                    tokens.isDark -> listOf(Color(0xFF311B5C), Color(0xFF1D1138), Color(0xFF351366))
-                                    else -> listOf(Color(0xFFF3EAFF), Color(0xFFFFFFFF), Color(0xFFE7D3FF))
+                                    tokens.isDark -> listOf(tokens.heroGradStart, tokens.heroGradMid, tokens.heroGradEnd)
+                                    else -> listOf(tokens.heroGradStart, tokens.heroGradMid, tokens.heroGradEnd)
                                 }
                             )
                         )
@@ -277,7 +283,7 @@ fun MorningHomeScreen(
                                 )
                             }
                             Spacer(Modifier.width(6.dp))
-                            ChristianDawnCrossArt(size = 104.dp, animate = true)
+                            ChristianDawnCrossArt(size = 122.dp, animate = true)
                         }
                         SurfaceBadgeButton(
                             icon = Icons.Default.Alarm,
@@ -574,7 +580,7 @@ fun MorningHomeScreen(
                         Spacer(Modifier.height(10.dp))
                         val isSpeakingPromise = ttsState.isSpeaking && ttsState.activeLabel == "Обетование дня"
                         DevotionalVerseCard(
-                            title = "№$dayOfYear",
+                            title = "№${dailyPromise?.dayOfYear ?: dayOfYear}",
                             badgeColor = MaterialTheme.colorScheme.primary,
                             icon = Icons.Default.AutoAwesome,
                             reference = dailyPromise?.referenceRu ?: "Загрузка...",
@@ -583,6 +589,10 @@ fun MorningHomeScreen(
                             noteText = promiseNote?.noteText.orEmpty(),
                             isSpeaking = isSpeakingPromise,
                             testTagPrefix = "promise",
+                            commentary = dailyPromise?.let { VerseCommentary.find(it.bookNumber, it.chapter, it.verse) },
+                            nextLabel = if (s.langCode == "uk") "Інша обітниця" else "Другое обетование",
+                            onNext = onNextPromise,
+                            onToday = onTodayPromise.takeIf { dailyPromise != null && dailyPromise.dayOfYear != dayOfYear },
                             onSpeak = {
                                 if (isSpeakingPromise) {
                                     onStopTts()
@@ -617,7 +627,7 @@ fun MorningHomeScreen(
                         Spacer(Modifier.height(10.dp))
                         val isSpeakingGolden = ttsState.isSpeaking && ttsState.activeLabel == "Золотой стих"
                         DevotionalVerseCard(
-                            title = "${s.heroDayPrefix} $dayOfYear",
+                            title = "№${goldenVerse?.dayOfYear ?: dayOfYear}",
                             badgeColor = tokens.sacredGold,
                             icon = Icons.Default.Star,
                             reference = goldenVerse?.referenceRu ?: "Загрузка...",
@@ -626,6 +636,10 @@ fun MorningHomeScreen(
                             noteText = goldenNote?.noteText.orEmpty(),
                             isSpeaking = isSpeakingGolden,
                             testTagPrefix = "golden",
+                            commentary = goldenVerse?.let { VerseCommentary.find(it.bookNumber, it.chapter, it.verse) },
+                            nextLabel = if (s.langCode == "uk") "Інша думка" else "Другая мысль",
+                            onNext = onNextGolden,
+                            onToday = onTodayGolden.takeIf { goldenVerse != null && goldenVerse.dayOfYear != dayOfYear },
                             onSpeak = {
                                 if (isSpeakingGolden) {
                                     onStopTts()
@@ -751,6 +765,10 @@ private fun DevotionalVerseCard(
     noteText: String,
     isSpeaking: Boolean,
     testTagPrefix: String,
+    commentary: String?,
+    nextLabel: String,
+    onNext: () -> Unit,
+    onToday: (() -> Unit)?,
     onSpeak: () -> Unit,
     onOpenInBible: () -> Unit,
     onEditNote: () -> Unit,
@@ -799,6 +817,23 @@ private fun DevotionalVerseCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+        if (commentary != null) {
+            var expanded by remember(reference) { mutableStateOf(false) }
+            val uk = LocalAppStrings.current.langCode == "uk"
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(
+                    if (expanded) { if (uk) "Сховати тлумачення" else "Скрыть толкование" }
+                    else { if (uk) "Тлумачення (рос.)" else "Толкование" }
+                )
+            }
+            AnimatedVisibility(visible = expanded) {
+                Text(
+                    text = commentary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
         AnimatedVisibility(visible = noteText.isNotBlank()) {
             Box(
@@ -863,6 +898,26 @@ private fun DevotionalVerseCard(
                         contentDescription = "Поделиться",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SacredCompactButton(
+                text = nextLabel,
+                icon = Icons.Default.Refresh,
+                style = CompactButtonStyle.OUTLINED,
+                accentColor = badgeColor,
+                visualHeight = 32.dp,
+                onClick = onNext,
+                testTag = "${testTagPrefix}_next_btn"
+            )
+            if (onToday != null) {
+                TextButton(onClick = onToday) {
+                    Text(if (LocalAppStrings.current.langCode == "uk") "Сьогоднішнє" else "Сегодняшнее")
                 }
             }
         }

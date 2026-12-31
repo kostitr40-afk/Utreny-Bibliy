@@ -1,7 +1,7 @@
 package com.example.data.prefs
 
 enum class ThemeMode {
-    SYSTEM, DARK, LIGHT
+    SYSTEM, DARK, LIGHT, DAWN_GOLD, HEAVENLY_SAPPHIRE, OLIVE_GROVE
 }
 
 enum class BibleFontStyle {
@@ -36,7 +36,7 @@ data class ReadingPosition(
     val translationId: String = "eth_ru_starter",
     val bookNumber: Int = 23, // Psalms
     val bookName: String = "Псалтирь",
-    val chapter: Int = 23,
+    val chapter: Int = 22,
     val verse: Int = 1,
     val scrollIndex: Int = 0,
     val timestamp: Long = 0L
@@ -59,7 +59,7 @@ data class AppPreferences(
         translationId = "eth_ru_starter",
         bookNumber = 23,
         bookName = "Псалтирь",
-        chapter = 23,
+        chapter = 22,
         verse = 1,
         scrollIndex = 0,
         timestamp = 0L
@@ -87,8 +87,11 @@ data class AppPreferences(
     val searchStyle: String = "ambient",
     val searchVocalMode: WorshipVocalMode = WorshipVocalMode.INSTRUMENTAL,
     val worshipVolume: Float = 0.7f,
-    val fadeInSeconds: Int = 45,
+    val fadeInSeconds: Int = 5,
     val sleepTimerMinutes: Int = 0,
+    val devotionDate: String = "",
+    val promiseOffset: Int = 0,
+    val goldenOffset: Int = 0,
     val morningPrayerText: String = "Господи, благодарю Тебя за это новое утро и дар жизни. Очисти моё сердце, направь мысли к Слову Твоему и наполни этот день миром, мудростью и Твоим присутствием. Аминь.",
     val morningBlocks: List<MorningBlockConfig> = listOf(
         MorningBlockConfig(MorningBlockType.PRAYER_INTRO, true),

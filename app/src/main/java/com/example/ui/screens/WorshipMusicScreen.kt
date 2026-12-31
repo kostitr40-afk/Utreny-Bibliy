@@ -440,10 +440,19 @@ fun WorshipMusicScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                         )
                         Slider(
-                            value = preferences.fadeInSeconds.toFloat(),
+                            value = preferences.fadeInSeconds.toFloat().coerceIn(0f, 180f),
                             onValueChange = { onSetFadeInSeconds(it.toInt()) },
-                            valueRange = 5f..180f
+                            valueRange = 0f..180f
                         )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            itemsIndexed(listOf(5, 15, 30, 60)) { _, sec ->
+                                FilterChip(
+                                    selected = preferences.fadeInSeconds == sec,
+                                    onClick = { onSetFadeInSeconds(sec) },
+                                    label = { Text("$sec ${s.secondsUnit}") }
+                                )
+                            }
+                        }
 
                         Text(s.sleepTimerLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val timers = listOf(0, 15, 30, 45, 60)

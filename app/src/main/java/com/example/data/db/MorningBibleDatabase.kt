@@ -8,6 +8,8 @@ import com.example.data.seed.DailyDevotionalSeed
 import com.example.data.seed.EthiopianCanonCatalog
 import com.example.data.seed.SeedScriptureData
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 @Database(
@@ -36,8 +38,9 @@ abstract class MorningBibleDatabase : RoomDatabase() {
     suspend fun ensureSeeded(
         context: Context,
         onStatus: ((String?) -> Unit)? = null
-    ) = withContext(Dispatchers.IO) {
+    ) = seedMutex.withLock { withContext(Dispatchers.IO) {
         try {
+        val seedPrefs = context.getSharedPreferences(SEED_PREFS_NAME, Context.MODE_PRIVATE)
         val dao = bibleDao()
         val expectedBookCount = EthiopianCanonCatalog.allBooks.size
 
@@ -45,7 +48,7 @@ abstract class MorningBibleDatabase : RoomDatabase() {
         val existingRu = dao.getTranslationById(SeedScriptureData.RU_TRANSLATION_ID)
         val ruVerseCount = if (existingRu != null) dao.getVerseCount(SeedScriptureData.RU_TRANSLATION_ID) else 0
         val ruBookCount = if (existingRu != null) dao.getBookCount(SeedScriptureData.RU_TRANSLATION_ID) else 0
-        val shouldSeedRu = existingRu == null || ruVerseCount < 30000
+        val shouldSeedRu = existingRu == null || existingRu.verseCount == 0 || ruVerseCount < 30000
 
         if (shouldSeedRu) {
             if (com.example.data.seed.BundledBibleLoader.assetExists(
@@ -102,8 +105,10 @@ abstract class MorningBibleDatabase : RoomDatabase() {
             dao.insertBooks(EthiopianCanonCatalog.toEntities(SeedScriptureData.RU_TRANSLATION_ID))
         }
 
-        // 1b) Upgrade/add full Ethiopian (1 Enoch, Jubilees) & apocryphal books (94..99) in-place
-        if (com.example.data.seed.BundledBibleLoader.assetExists(
+        // 1b) Upgrade/add full Ethiopian (1 Enoch, Jubilees) & apocryphal books (94..99) in-place (runs once per seed version)
+        val needsExtraUpgrade = seedPrefs.getInt(KEY_EXTRA_BOOKS_VER, 0) < CURRENT_SEED_VERSION ||
+            ruBookCount < expectedBookCount || shouldSeedRu
+        if (needsExtraUpgrade && com.example.data.seed.BundledBibleLoader.assetExists(
                 context,
                 com.example.data.seed.BundledBibleLoader.EXTRA_RU_ASSET_NAME
             )
@@ -120,7 +125,6 @@ abstract class MorningBibleDatabase : RoomDatabase() {
                     expectedBookCount,
                     dao.getVerseCount(SeedScriptureData.RU_TRANSLATION_ID)
                 )
-                // Keep translation title descriptive of included Ethiopian & apocryphal books
                 val latestRu = dao.getTranslationById(SeedScriptureData.RU_TRANSLATION_ID)
                 if (latestRu != null && latestRu.sourceFormat == "BUILT-IN") {
                     dao.insertTranslation(
@@ -128,6 +132,7 @@ abstract class MorningBibleDatabase : RoomDatabase() {
                     )
                 }
             }
+            seedPrefs.edit().putInt(KEY_EXTRA_BOOKS_VER, CURRENT_SEED_VERSION).apply()
         }
 
         // 2) Full Ukrainian Bible (Ivan Ohienko, 66 books, 31,050 verses)
@@ -140,7 +145,7 @@ abstract class MorningBibleDatabase : RoomDatabase() {
             val existingUk = dao.getTranslationById(ukId)
             val ukVerseCount = if (existingUk != null) dao.getVerseCount(ukId) else 0
             val ukBookCount = if (existingUk != null) dao.getBookCount(ukId) else 0
-            if (existingUk == null || ukVerseCount < 25000 || ukBookCount < expectedBookCount) {
+            if (existingUk == null || existingUk.verseCount == 0 || ukVerseCount < 25000 || ukBookCount < expectedBookCount) {
                 onStatus?.invoke("Подготовка полной української Біблії офлайн...")
                 com.example.data.seed.BundledBibleLoader.loadIntoDatabase(
                     context = context,
@@ -194,12 +199,16 @@ abstract class MorningBibleDatabase : RoomDatabase() {
             )
         }
 
-        if (dao.getPromiseCount() < 366) {
-            dao.insertPromises(DailyDevotionalSeed.buildAll366Promises())
+        // Rewrite devotional quotes atomically once per seed version so existing installs get all 366 unique promises & golden verses in-place
+        val savedDevotionalVer = seedPrefs.getInt(KEY_DEVOTIONAL_VER, 0)
+        if (savedDevotionalVer < CURRENT_SEED_VERSION || dao.getPromiseCount() < 366) {
+            dao.replaceAllPromises(DailyDevotionalSeed.buildAll366Promises(context))
         }
-
-        if (dao.getGoldenVerseCount() < 366) {
-            dao.insertGoldenVerses(DailyDevotionalSeed.buildAll366GoldenVerses())
+        if (savedDevotionalVer < CURRENT_SEED_VERSION || dao.getGoldenVerseCount() < 366) {
+            dao.replaceAllGoldenVerses(DailyDevotionalSeed.buildAll366GoldenVerses(context))
+        }
+        if (savedDevotionalVer < CURRENT_SEED_VERSION) {
+            seedPrefs.edit().putInt(KEY_DEVOTIONAL_VER, CURRENT_SEED_VERSION).apply()
         }
 
         if (dao.getAlarmCount() == 0) {
@@ -210,7 +219,7 @@ abstract class MorningBibleDatabase : RoomDatabase() {
                     minute = 30,
                     daysMask = 0b0111111, // Mon-Sat
                     enabled = false,
-                    fadeInSeconds = 45,
+                    fadeInSeconds = 5,
                     autoOpenBible = true,
                     autoStartMusic = true
                 )
@@ -220,9 +229,14 @@ abstract class MorningBibleDatabase : RoomDatabase() {
         } finally {
             onStatus?.invoke(null)
         }
-    }
+    } }
 
     companion object {
+        private const val SEED_PREFS_NAME = "morning_bible_seed_prefs"
+        private const val KEY_DEVOTIONAL_VER = "devotional_seed_ver"
+        private const val KEY_EXTRA_BOOKS_VER = "extra_books_seed_ver"
+        private const val CURRENT_SEED_VERSION = 19
+        private val seedMutex = Mutex()
         val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL(

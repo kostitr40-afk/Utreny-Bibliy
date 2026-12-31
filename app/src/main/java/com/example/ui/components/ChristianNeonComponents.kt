@@ -89,7 +89,7 @@ fun SacredNeonCard(
             listOf(
                 Color.White.copy(alpha = (0.36f + 0.16f * effectiveAlpha).coerceIn(0.28f, 0.56f)),
                 accent.copy(alpha = (0.42f + 0.34f * effectiveAlpha).coerceIn(0.28f, 0.78f)),
-                Color(0xFF0C0618).copy(alpha = 0.92f),
+                tokens.cardBevelBottom.copy(alpha = 0.92f),
                 Color.Black
             )
         )
@@ -112,16 +112,16 @@ fun SacredNeonCard(
         )
         tokens.isDark -> Brush.verticalGradient(
             listOf(
-                Color(0xFF34235E),
-                Color(0xFF231744),
-                Color(0xFF160E2E)
+                tokens.cardGradTop,
+                tokens.cardGradMid,
+                tokens.cardGradBot
             )
         )
         else -> Brush.verticalGradient(
             listOf(
-                Color(0xFFFFFFFF),
-                Color(0xFFFAF6FF),
-                Color(0xFFE9DCFB)
+                tokens.cardGradTop,
+                tokens.cardGradMid,
+                tokens.cardGradBot
             )
         )
     }
@@ -157,7 +157,7 @@ fun SacredNeonCard(
                     }
                     // Thick tactile 3D bottom ledge so card visibly pops upward off the dark screen
                     drawRoundRect(
-                        color = Color(0xFF06030C),
+                        color = tokens.cardBevelBottom,
                         topLeft = Offset(0.dp.toPx(), 3.5.dp.toPx()),
                         size = Size(size.width, size.height + 1.dp.toPx()),
                         cornerRadius = CornerRadius(cornerRadius.toPx())

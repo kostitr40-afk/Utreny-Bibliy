@@ -73,6 +73,10 @@ class AppPreferencesRepository(private val context: Context) {
         val MORNING_PRAYER_TEXT = stringPreferencesKey("morning_prayer_text")
         val MORNING_BLOCKS_ORDER = stringPreferencesKey("morning_blocks_order")
 
+        val DEVOTION_DATE = stringPreferencesKey("devotion_date")
+        val PROMISE_OFFSET = intPreferencesKey("promise_offset")
+        val GOLDEN_OFFSET = intPreferencesKey("golden_offset")
+
         // One-time defaults migration version
         val DEFAULTS_VERSION = intPreferencesKey("defaults_version")
     }
@@ -155,6 +159,9 @@ class AppPreferencesRepository(private val context: Context) {
             worshipVolume = (p[Keys.WORSHIP_VOLUME] ?: defaultPrefs.worshipVolume).coerceIn(0f, 1f),
             fadeInSeconds = (p[Keys.FADE_IN_SECONDS] ?: defaultPrefs.fadeInSeconds).coerceIn(0, 180),
             sleepTimerMinutes = p[Keys.SLEEP_TIMER_MINUTES] ?: 0,
+            devotionDate = p[Keys.DEVOTION_DATE] ?: "",
+            promiseOffset = p[Keys.PROMISE_OFFSET] ?: 0,
+            goldenOffset = p[Keys.GOLDEN_OFFSET] ?: 0,
             morningPrayerText = p[Keys.MORNING_PRAYER_TEXT] ?: defaultPrefs.morningPrayerText,
             morningBlocks = blocks
         )
@@ -303,6 +310,43 @@ class AppPreferencesRepository(private val context: Context) {
         val serialized = blocks.joinToString(",") { "${it.type.name}:${if (it.enabled) 1 else 0}" }
         context.morningBibleDataStore.edit { it[Keys.MORNING_BLOCKS_ORDER] = serialized }
     }
+
+    /** Manual "another promise / thought" choice; it applies only to [today]. */
+    suspend fun shiftDevotion(today: String, golden: Boolean, reset: Boolean) {
+        var goldenOffset = 0
+        context.morningBibleDataStore.edit { p ->
+            if (p[Keys.DEVOTION_DATE] != today) {
+                p[Keys.DEVOTION_DATE] = today
+                p[Keys.PROMISE_OFFSET] = 0
+                p[Keys.GOLDEN_OFFSET] = 0
+            }
+            val key = if (golden) Keys.GOLDEN_OFFSET else Keys.PROMISE_OFFSET
+            p[key] = if (reset) 0 else ((p[key] ?: 0) + 1) % 366
+            goldenOffset = p[Keys.GOLDEN_OFFSET] ?: 0
+        }
+        widgetPrefs().edit()
+            .putString("devotion_date", today)
+            .putInt("golden_offset", goldenOffset)
+            .apply()
+    }
+
+    /** Restores default settings. Reading places and the user's own prayer text are kept. */
+    suspend fun resetSettings() {
+        val keep: Set<Preferences.Key<*>> = setOf(
+            Keys.DEFAULTS_VERSION, Keys.MORNING_PRAYER_TEXT,
+            Keys.CLOSED_TRANSLATION, Keys.CLOSED_BOOK_NUM, Keys.CLOSED_BOOK_NAME, Keys.CLOSED_CHAPTER,
+            Keys.CLOSED_VERSE, Keys.CLOSED_SCROLL, Keys.CLOSED_TIMESTAMP,
+            Keys.PREV_TRANSLATION, Keys.PREV_BOOK_NUM, Keys.PREV_BOOK_NAME, Keys.PREV_CHAPTER,
+            Keys.PREV_VERSE, Keys.PREV_SCROLL, Keys.PREV_TIMESTAMP
+        )
+        context.morningBibleDataStore.edit { p ->
+            p.asMap().keys.toList().filter { it !in keep }.forEach { p.remove(it) }
+        }
+        widgetPrefs().edit().clear().apply()
+    }
+
+    private fun widgetPrefs() =
+        context.getSharedPreferences("morning_bible_widget_prefs", Context.MODE_PRIVATE)
 
     private fun parseBlocks(raw: String?): List<MorningBlockConfig>? {
         if (raw.isNullOrBlank()) return null

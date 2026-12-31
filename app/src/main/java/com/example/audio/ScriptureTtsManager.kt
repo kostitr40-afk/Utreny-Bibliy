@@ -36,6 +36,13 @@ class ScriptureTtsManager(private val context: Context) {
     private var queueIndex: Int = 0
     private var readingChapterMode: Boolean = false
     private var lastLangCode: String = "ru"
+    @Volatile
+    private var sessionToken: Long = 0L
+    @Volatile
+    private var initFailed: Boolean = false
+    @Volatile
+    private var isInitializing: Boolean = false
+    private var pendingAction: (() -> Unit)? = null
 
     private val _state = MutableStateFlow(TtsUiState())
     val state: StateFlow<TtsUiState> = _state.asStateFlow()
@@ -45,22 +52,29 @@ class ScriptureTtsManager(private val context: Context) {
     }
 
     private fun initEngine() {
+        if (isInitializing) return
+        isInitializing = true
+        initFailed = false
         tts = TextToSpeech(context.applicationContext) { status ->
+            isInitializing = false
             val ok = status == TextToSpeech.SUCCESS
+            initFailed = !ok
             if (ok) {
                 applyLanguageAndVoice(lastLangCode)
                 tts?.setSpeechRate(_state.value.speechRate)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
+                        if (!isCurrentSession(utteranceId)) return
                         if (_state.value.autoDuckWorship) {
                             WorshipAudioController.setDucking(context, true)
                         }
                     }
 
                     override fun onDone(utteranceId: String?) {
+                        if (!isCurrentSession(utteranceId)) return
                         if (readingChapterMode && queueIndex + 1 < verseQueue.size) {
                             queueIndex++
-                            speakCurrentQueuedVerse()
+                            speakCurrentQueuedVerse(sessionToken)
                         } else {
                             finishSpeaking()
                         }
@@ -68,10 +82,12 @@ class ScriptureTtsManager(private val context: Context) {
 
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
+                        if (!isCurrentSession(utteranceId)) return
                         finishSpeaking("Ошибка озвучки текста")
                     }
 
                     override fun onError(utteranceId: String?, errorCode: Int) {
+                        if (!isCurrentSession(utteranceId)) return
                         finishSpeaking("Не удалось озвучить отрывок (код $errorCode)")
                     }
                 })
@@ -82,7 +98,17 @@ class ScriptureTtsManager(private val context: Context) {
                     errorMessage = if (ok) null else "Движок синтеза речи недоступен на устройстве"
                 )
             }
+            val queued = pendingAction
+            pendingAction = null
+            if (ok && queued != null) {
+                queued.invoke()
+            }
         }
+    }
+
+    private fun isCurrentSession(utteranceId: String?): Boolean {
+        val id = utteranceId ?: return false
+        return id.startsWith("s${sessionToken}_")
     }
 
     private fun applyLanguageAndVoice(langCode: String) {
@@ -219,24 +245,32 @@ class ScriptureTtsManager(private val context: Context) {
     fun readChapter(verses: List<BibleVerseEntity>, startFromVerse: Int = 1, langCode: String = "ru") {
         if (verses.isEmpty()) return
         if (!_state.value.isReady) {
-            _state.update { it.copy(errorMessage = "Озвучка (TTS) ещё запускается или не установлена") }
+            pendingAction = { readChapter(verses, startFromVerse, langCode) }
+            if (initFailed || tts == null) initEngine()
+            _state.update { it.copy(errorMessage = "Озвучка (TTS) запускается…") }
             return
         }
+        pendingAction = null
+        val token = ++sessionToken
         applyLanguageAndVoice(langCode)
         verseQueue = verses
         val idx = verses.indexOfFirst { it.verse >= startFromVerse }
         queueIndex = if (idx >= 0) idx else 0
         readingChapterMode = true
         _state.update { it.copy(isSpeaking = true, errorMessage = null, activeLabel = "Чтение главы") }
-        speakCurrentQueuedVerse()
+        speakCurrentQueuedVerse(token)
     }
 
     fun speakSingle(text: String, label: String, langCode: String = "ru") {
         if (text.isBlank()) return
         if (!_state.value.isReady) {
-            _state.update { it.copy(errorMessage = "Озвучка (TTS) недоступна на устройстве") }
+            pendingAction = { speakSingle(text, label, langCode) }
+            if (initFailed || tts == null) initEngine()
+            _state.update { it.copy(errorMessage = "Озвучка (TTS) запускается…") }
             return
         }
+        pendingAction = null
+        val token = ++sessionToken
         applyLanguageAndVoice(langCode)
         readingChapterMode = false
         verseQueue = emptyList()
@@ -253,20 +287,22 @@ class ScriptureTtsManager(private val context: Context) {
         }
         tts?.setSpeechRate(_state.value.speechRate)
         val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f) }
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "single_${System.currentTimeMillis()}")
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "s${token}_single_${System.currentTimeMillis()}")
     }
 
     fun skipNextVerse() {
         if (readingChapterMode && queueIndex + 1 < verseQueue.size) {
+            val token = ++sessionToken
             queueIndex++
-            speakCurrentQueuedVerse()
+            speakCurrentQueuedVerse(token)
         }
     }
 
     fun skipPrevVerse() {
         if (readingChapterMode && queueIndex - 1 >= 0) {
+            val token = ++sessionToken
             queueIndex--
-            speakCurrentQueuedVerse()
+            speakCurrentQueuedVerse(token)
         }
     }
 
@@ -291,12 +327,15 @@ class ScriptureTtsManager(private val context: Context) {
     }
 
     fun stop() {
+        sessionToken++
+        pendingAction = null
         readingChapterMode = false
         tts?.stop()
         finishSpeaking()
     }
 
-    private fun speakCurrentQueuedVerse() {
+    private fun speakCurrentQueuedVerse(token: Long) {
+        if (token != sessionToken) return
         val verse = verseQueue.getOrNull(queueIndex) ?: run {
             finishSpeaking()
             return
@@ -313,7 +352,7 @@ class ScriptureTtsManager(private val context: Context) {
         }
         tts?.setSpeechRate(_state.value.speechRate)
         val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f) }
-        tts?.speak(verse.text, TextToSpeech.QUEUE_FLUSH, params, "verse_${verse.verse}_${System.currentTimeMillis()}")
+        tts?.speak(verse.text, TextToSpeech.QUEUE_FLUSH, params, "s${token}_v${verse.verse}_${System.currentTimeMillis()}")
     }
 
     private fun finishSpeaking(error: String? = null) {
@@ -333,6 +372,8 @@ class ScriptureTtsManager(private val context: Context) {
     }
 
     fun release() {
+        sessionToken++
+        pendingAction = null
         WorshipAudioController.setDucking(context, false)
         runCatching {
             tts?.stop()
